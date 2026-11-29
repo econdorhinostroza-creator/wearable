@@ -95,3 +95,91 @@ class Crisis {
     'revision': revision.valor,
   };
 }
+
+enum Canal {
+  push('push'),
+  sms('sms');
+
+  const Canal(this.valor);
+  final String valor;
+
+  static Canal desdeTexto(String texto) => Canal.values.firstWhere(
+    (c) => c.valor == texto,
+    orElse: () => throw FormatException('Canal desconocido: $texto'),
+  );
+}
+
+class Alerta {
+  const Alerta({
+    required this.id,
+    required this.crisisId,
+    required this.canal,
+    required this.enviadaEn,
+    this.destinatarioId,
+    this.vistoEn,
+    this.escaladaEn,
+    this.falsaAlarmaEn,
+  });
+
+  final String id;
+  final String crisisId;
+  final Canal canal;
+  final DateTime enviadaEn;
+  final String? destinatarioId;
+  final DateTime? vistoEn;
+  final DateTime? escaladaEn;
+  final DateTime? falsaAlarmaEn;
+
+  static DateTime? _fecha(Object? valor) =>
+      valor == null ? null : DateTime.parse(valor as String);
+
+  factory Alerta.fromJson(Map<String, dynamic> json) => Alerta(
+    id: json['id'] as String,
+    crisisId: json['crisis_id'] as String,
+    canal: Canal.desdeTexto(json['canal'] as String),
+    enviadaEn: DateTime.parse(json['enviada_en'] as String),
+    destinatarioId: json['destinatario_id'] as String?,
+    vistoEn: _fecha(json['visto_en']),
+    escaladaEn: _fecha(json['escalada_en']),
+    falsaAlarmaEn: _fecha(json['falsa_alarma_en']),
+  );
+}
+
+class Resumen {
+  const Resumen({
+    required this.dispositivoId,
+    required this.bootId,
+    required this.tMs,
+    required this.momento,
+    this.fcLpm,
+    this.edaUs,
+    this.actividad,
+    this.calidadPpg,
+    this.calidadEda,
+    this.calidadAcc,
+  });
+
+  final String dispositivoId;
+  final int bootId;
+  final int tMs;
+  final DateTime momento;
+  final int? fcLpm;
+  final double? edaUs;
+  final double? actividad;
+  final bool? calidadPpg;
+  final bool? calidadEda;
+  final bool? calidadAcc;
+
+  factory Resumen.fromJson(Map<String, dynamic> json) => Resumen(
+    dispositivoId: json['dispositivo_id'] as String,
+    bootId: json['boot_id'] as int,
+    tMs: json['t_ms'] as int,
+    momento: DateTime.parse(json['momento'] as String),
+    fcLpm: json['fc_lpm'] as int?,
+    edaUs: (json['eda_us'] as num?)?.toDouble(),
+    actividad: (json['actividad'] as num?)?.toDouble(),
+    calidadPpg: json['calidad_ppg'] as bool?,
+    calidadEda: json['calidad_eda'] as bool?,
+    calidadAcc: json['calidad_acc'] as bool?,
+  );
+}
