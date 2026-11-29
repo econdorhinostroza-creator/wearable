@@ -1,9 +1,14 @@
-# Carpeta                 Dueña o dueño        Revisa
-/apps/movil/              @arianagalindoi-netizen      @Josephalgoritmo
-/apps/web/                @Josephalgoritmo      @arianagalindoi-netizen
-/packages/core/           @Josephalgoritmo      @arianagalindoi-netizen
-/backend/                 @econdorhinostroza-creator   @arianagalindoi-netizen
-/datos/                   @econdorhinostroza-creator   @Josephalgoritmo
-/modelo/                  @Josephalgoritmo      @econdorhinostroza-creator
-/docs/contrato-ble.md     @arianagalindoi-netizen    @econdorhinostroza-creator
-/.github/                 @econdorhinostroza-creator   @arianagalindoi-netizen
+# Carpeta                       Dueña o dueño                Revisa
+# Si un archivo coincide con varias líneas, manda la última. Los archivos de contrato
+# llevan a las tres personas: quien no es autora o autor revisa (regla [Contrato]).
+/apps/movil/                    @arianagalindoi-netizen      @Josephalgoritmo
+/apps/web/                      @Josephalgoritmo             @arianagalindoi-netizen
+/packages/core/                 @Josephalgoritmo             @arianagalindoi-netizen   @econdorhinostroza-creator
+/backend/                       @econdorhinostroza-creator   @arianagalindoi-netizen
+/backend/supabase/migrations/   @econdorhinostroza-creator   @arianagalindoi-netizen   @Josephalgoritmo
+/datos/                         @econdorhinostroza-creator   @Josephalgoritmo
+/modelo/                        @Josephalgoritmo             @econdorhinostroza-creator
+/docs/                          @econdorhinostroza-creator   @arianagalindoi-netizen   @Josephalgoritmo
+/docs/contrato-ble.md           @arianagalindoi-netizen      @econdorhinostroza-creator   @Josephalgoritmo
+/docs/formato-ventanas.md       @econdorhinostroza-creator   @arianagalindoi-netizen   @Josephalgoritmo
+/.github/                       @econdorhinostroza-creator   @arianagalindoi-netizen
