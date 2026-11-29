@@ -7,3 +7,12 @@
 | 24-nov-2026 | Escalado sin internet: ¿se avisa siempre al segundo contacto a los 2 min? | Abierta |
 | 24-nov-2026 | La cuenta de 15 s empieza al detectar la pulsera o al recibir la app el evento | Abierta |
 | 24-nov-2026 | microSD en la pulsera (ventana extendida −10/+30 min) | Abierta (hardware) |
+| 26-nov-2026 | Recortes de crisis de −3/+15 min desde los zips originales del E4 (señales crudas), no desde las ventanas | Acordada |
+| 26-nov-2026 | Ventanas de Mayo: ACC en g filtrado 0,5–15 Hz, sin componente continua (sin gravedad); por eso llega a ±3,1 g | Acordada |
+| 26-nov-2026 | Etiqueta ictal en Mayo: el centro de la ventana cae en el intervalo (solape de 5 s o más). En SeizeIT2 basta cualquier solape | Acordada |
+| 26-nov-2026 | Partición entrenamiento/prueba por evento o por sesión, nunca por ventana | Acordada |
+| 26-nov-2026 | Solo 3 de los 4 eventos de Mayo tienen EDA útil (E12 solo ACC); en el reproductor la EDA de E12 va como "no disponible" | Acordada |
+| 28-nov-2026 | Mayo es probablemente de un solo paciente (1110): el modelo no demostraría generalizar a otros pacientes | Por confirmar |
+| 28-nov-2026 | Unidades por confirmar: ACC de SeizeIT2 (el EDF no la declara) y EDA máxima de 225 µS en Mayo (posible artefacto) | Abierta |
+| 28-nov-2026 | La app reenvía con "ignorar duplicados" (on conflict do nothing); no puede sobrescribir filas | Acordada (probada) |
+| 28-nov-2026 | Usuarios de prueba locales creados por seed.sql (contraseña prueba1234, solo Supabase local) | Acordada |
