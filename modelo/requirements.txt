@@ -1,0 +1,6 @@
+numpy
+scipy
+pandas
+joblib
+scikit-learn==1.9.1
+pytest
