@@ -51,3 +51,22 @@ docker exec -i supabase_db_backend psql -U postgres -d postgres < reproduccion\m
   señal de cada crisis como la guardaría la app en reproduccion/senales/<id_evento>.bin.
 - carga_prueba.sql se puede correr varias veces sin duplicar filas. db reset la borra.
 - Las señales todavía no se suben a Storage (faltan sus políticas); ruta_storage queda anotada.
+
+## Modo modelo (E3.1)
+
+```
+python reproductor_modelo.py
+python reproductor_modelo.py --comparar-muestras "D:\proyectos\wearable\datos\muestras\muestras_mayo.npz"
+```
+
+- reproductor_modelo.py: prepara cada ventana de 10 s (cada 5 s) igual que
+  preprocesar_ventanas.py, la pasa por modelo/inferencia.py (modelo v1 de Joseph) y emite los
+  EVENTO con la confianza real. Deja en reproduccion_modelo/ los EVENTO (.jsonl), la confianza
+  de cada ventana (_ventanas.csv) y resumen.csv: si detectó, retraso, sensibilidad por ventana
+  y falsas alarmas.
+- --comparar-muestras: comprueba que las ventanas preparadas desde los recortes son iguales a
+  las de muestras_mayo.npz y que el modelo da la misma confianza.
+- El modelo necesita EDA: E12 sale como "no evaluable".
+- Los números son provisionales: modelo v1 se entrenó con una división por ventana (ver su
+  ficha). Cuando Joseph exporte el modelo con división por sesión, basta volver a correrlo.
+- Necesita las librerías de modelo/requirements.txt (scikit-learn 1.9.1).
