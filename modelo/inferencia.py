@@ -1,0 +1,108 @@
+"""Detección de crisis con el modelo v1 (Random Forest).
+
+Es la única función que usa el reproductor de ventanas:
+
+    from inferencia import predecir
+    resultado = predecir({"acc": acc, "bvp": bvp, "eda": eda})
+    # -> {"crisis": True, "confianza": 87}
+
+Formato de la ventana (el mismo del entrenamiento, ventanas de 10 s):
+    acc: 320 x 3   (32 Hz, ejes x, y, z)
+    bvp: 640       (64 Hz)
+    eda: 40        (4 Hz)
+Las tres señales son obligatorias y deben estar en las unidades del dataset
+de entrenamiento. Si el reproductor trabaja en el formato de la pulsera
+(50 Hz, cuentas, mV), debe convertir la ventana ANTES de llamar a predecir().
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import joblib
+import numpy as np
+import pandas as pd
+from scipy.fft import fft
+
+RUTA_MODELO = Path(__file__).resolve().parent / "exportado" / "modelo-v1.joblib"
+
+# El modelo dice "crisis" cuando su probabilidad es mayor que este umbral
+# (igual que model.predict). La confianza es esa probabilidad de 0 a 100.
+UMBRAL = 0.5
+
+COLUMNAS = [
+    "ACC_mean", "ACC_std", "ACC_energia",
+    "BVP_mean", "BVP_std", "BVP_energia",
+    "EDA_mean", "EDA_std", "EDA_energia",
+]
+
+FORMAS = {"acc": (320, 3), "bvp": (640,), "eda": (40,)}
+
+_modelo = None
+
+
+def cargar_modelo():
+    """Carga el modelo una sola vez."""
+    global _modelo
+    if _modelo is None:
+        _modelo = joblib.load(RUTA_MODELO)
+    return _modelo
+
+
+def _extraer(matriz, eje):
+    # Idéntico al de etapa_prueba.py. Ojo: "energia" es el máximo de |FFT|,
+    # que incluye el componente de frecuencia cero (media x n).
+    media = np.mean(matriz, axis=eje)
+    std = np.std(matriz, axis=eje)
+    fft_vals = np.abs(fft(matriz, axis=eje))
+    energia_max = np.max(fft_vals, axis=eje)
+    return media, std, energia_max
+
+
+def caracteristicas_lote(acc, bvp, eda) -> pd.DataFrame:
+    """Calcula las 9 características de N ventanas (mismo cálculo del entrenamiento).
+
+    acc: (N, 320, 3), bvp: (N, 640), eda: (N, 40).
+    """
+    acc_mean_raw, acc_std_raw, acc_eng_raw = _extraer(acc, 1)
+    acc_mean = np.mean(acc_mean_raw, axis=1)
+    acc_std = np.mean(acc_std_raw, axis=1)
+    acc_eng = np.mean(acc_eng_raw, axis=1)
+
+    bvp_mean, bvp_std, bvp_eng = _extraer(bvp, 1)
+    eda_mean, eda_std, eda_eng = _extraer(eda, 1)
+
+    return pd.DataFrame(
+        {
+            "ACC_mean": acc_mean, "ACC_std": acc_std, "ACC_energia": acc_eng,
+            "BVP_mean": bvp_mean, "BVP_std": bvp_std, "BVP_energia": bvp_eng,
+            "EDA_mean": eda_mean, "EDA_std": eda_std, "EDA_energia": eda_eng,
+        },
+        columns=COLUMNAS,
+    )
+
+
+def _validar(ventana) -> dict:
+    senales = {}
+    for nombre, forma in FORMAS.items():
+        valor = ventana.get(nombre)
+        if valor is None:
+            raise ValueError(
+                f"Falta la señal {nombre.upper()}: el modelo v1 necesita ACC, BVP y EDA."
+            )
+        arreglo = np.asarray(valor, dtype=float)
+        if arreglo.shape != forma:
+            raise ValueError(
+                f"La señal {nombre.upper()} debe tener forma {forma}, llegó {arreglo.shape}."
+            )
+        if not np.isfinite(arreglo).all():
+            raise ValueError(f"La señal {nombre.upper()} tiene valores vacíos o infinitos.")
+        senales[nombre] = arreglo
+    return senales
+
+
+def predecir(ventana, umbral: float = UMBRAL) -> dict:
+    """Recibe una ventana y devuelve {"crisis": bool, "confianza": int de 0 a 100}."""
+    s = _validar(ventana)
+    x = caracteristicas_lote(s["acc"][None], s["bvp"][None], s["eda"][None])
+    probabilidad = float(cargar_modelo().predict_proba(x)[0, 1])
+    return {"crisis": probabilidad > umbral, "confianza": int(round(probabilidad * 100))}
