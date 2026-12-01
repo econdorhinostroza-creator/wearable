@@ -81,14 +81,13 @@ def caracteristicas_lote(acc, bvp, eda) -> pd.DataFrame:
     )
 
 
-def _validar(ventana) -> dict:
+def _validar(ventana, necesarias) -> dict:
     senales = {}
-    for nombre, forma in FORMAS.items():
+    for nombre in necesarias:
+        forma = FORMAS[nombre]
         valor = ventana.get(nombre)
         if valor is None:
-            raise ValueError(
-                f"Falta la señal {nombre.upper()}: el modelo v1 necesita ACC, BVP y EDA."
-            )
+            raise ValueError(f"Falta la señal {nombre.upper()}: este modelo la necesita.")
         arreglo = np.asarray(valor, dtype=float)
         if arreglo.shape != forma:
             raise ValueError(
@@ -100,9 +99,17 @@ def _validar(ventana) -> dict:
     return senales
 
 
-def predecir(ventana, umbral: float = UMBRAL) -> dict:
-    """Recibe una ventana y devuelve {"crisis": bool, "confianza": int de 0 a 100}."""
-    s = _validar(ventana)
-    x = caracteristicas_lote(s["acc"][None], s["bvp"][None], s["eda"][None])
-    probabilidad = float(cargar_modelo().predict_proba(x)[0, 1])
+def predecir(ventana, umbral: float = UMBRAL, modelo=None) -> dict:
+    """Recibe una ventana y devuelve {"crisis": bool, "confianza": int de 0 a 100}.
+
+    Con el modelo v1 (por defecto) hacen falta ACC, BVP y EDA. Si se pasa un modelo
+    entrenado sin EDA (variante para ventanas sin EDA útil), la EDA no es obligatoria.
+    """
+    modelo = modelo if modelo is not None else cargar_modelo()
+    columnas = list(modelo.feature_names_in_)
+    necesarias = ["acc", "bvp"] + (["eda"] if any(c.startswith("EDA") for c in columnas) else [])
+    s = _validar(ventana, necesarias)
+    eda = s["eda"][None] if "eda" in s else np.zeros((1, FORMAS["eda"][0]))
+    x = caracteristicas_lote(s["acc"][None], s["bvp"][None], eda)[columnas]
+    probabilidad = float(modelo.predict_proba(x)[0, 1])
     return {"crisis": probabilidad > umbral, "confianza": int(round(probabilidad * 100))}
