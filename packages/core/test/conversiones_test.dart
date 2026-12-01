@@ -4,21 +4,37 @@ import 'package:wearable_core/wearable_core.dart';
 void main() {
   group('EDA', () {
     test('750 mV son 10 µS', () {
-      expect(edaMvAMicroSiemens(750), closeTo(10, 0.01));
+      expect(edaMicrosiemens(750), closeTo(10, 0.01));
     });
     test('545,5 mV son 1 µS', () {
-      expect(edaMvAMicroSiemens(545.5), closeTo(1, 0.01));
+      expect(edaMicrosiemens(545.5), closeTo(1, 0.01));
     });
-    test('500 mV (sin contacto) son 0 µS', () {
-      expect(edaMvAMicroSiemens(500), 0.0);
+    test('sin contacto (500 mV o menos) da null', () {
+      expect(edaMicrosiemens(500), isNull);
+      expect(edaMicrosiemens(300), isNull);
     });
-    test('1000 mV o más es un valor inválido', () {
-      expect(() => edaMvAMicroSiemens(1000), throwsArgumentError);
+    test('saturación (1000 mV o más) da null y no lanza error', () {
+      expect(edaMicrosiemens(1000), isNull);
+      expect(edaMicrosiemens(1200), isNull);
     });
-    test('ida y vuelta mV <-> µS', () {
+    test('valores no numéricos dan null', () {
+      expect(edaMicrosiemens(double.nan), isNull);
+      expect(edaMicrosiemens(double.infinity), isNull);
+    });
+    test('ida y vuelta con las resistencias por defecto', () {
       for (final us in [0.5, 1.0, 10.0, 50.0]) {
-        expect(edaMvAMicroSiemens(microSiemensAEdaMv(us)), closeTo(us, 1e-6));
+        expect(edaMicrosiemens(edaMilivoltios(us))!, closeTo(us, 1e-6));
       }
+    });
+    test('con otras resistencias R4 y R13', () {
+      for (final us in [0.5, 2.0, 8.0]) {
+        final mv = edaMilivoltios(us, r4: 47000, r13: 220000);
+        expect(edaMicrosiemens(mv, r4: 47000, r13: 220000)!, closeTo(us, 1e-6));
+      }
+    });
+    test('resistencias inválidas lanzan error', () {
+      expect(() => edaMicrosiemens(750, r4: 0), throwsArgumentError);
+      expect(() => edaMicrosiemens(750, r13: -1), throwsArgumentError);
     });
   });
 
@@ -39,6 +55,11 @@ void main() {
     test('03:00 UTC cruza al día anterior en Lima', () {
       final lima = utcALima(DateTime.utc(2026, 11, 23, 3, 0));
       expect([lima.day, lima.hour], [22, 22]);
+    });
+    test('horaLima recibe milisegundos desde la época', () {
+      final ms = DateTime.utc(2026, 11, 23, 13, 12, 3).millisecondsSinceEpoch;
+      final lima = horaLima(ms);
+      expect([lima.hour, lima.minute, lima.second], [8, 12, 3]);
     });
   });
 }
