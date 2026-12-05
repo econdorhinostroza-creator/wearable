@@ -23,6 +23,10 @@ class Sesion extends ChangeNotifier {
   Future<String?> iniciarSesion(String correo, String clave) async {
     try {
       perfil = await acceso.iniciarSesion(correo, clave);
+      if (perfil == null) {
+        await acceso.cerrarSesion();
+        return 'Tu cuenta todavía no tiene un perfil asignado. Pide ayuda al administrador.';
+      }
       notifyListeners();
       return null;
     } on AuthException catch (e) {
