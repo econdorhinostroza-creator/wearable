@@ -1,0 +1,231 @@
+{
+  "version_contrato": "0.1",
+  "nota": "entrada = valores tal como salen de la base (PostgREST). mensaje = lo que la función envía a FCM. leido = lo que la app obtiene de mensaje.message.data.",
+  "casos": [
+    {
+      "nombre": "crisis de madrugada en UTC (hora de Lima del día anterior)",
+      "entrada": {
+        "tipo": "crisis",
+        "alerta_id": "5b0c3c3e-8d0e-4c43-9a51-2f4b8f1a0a01",
+        "crisis_id": "9e1f0a52-3c1d-4b7e-8f20-6d5a4c3b2a10",
+        "paciente": "P-007",
+        "inicio": "2026-12-17T01:01:00.123+00:00",
+        "creada_en": "2026-12-17T01:01:20.456789+00:00",
+        "enviado_en": "2026-12-17T01:01:22.900Z",
+        "token": "token-de-prueba-1"
+      },
+      "mensaje": {
+        "message": {
+          "token": "token-de-prueba-1",
+          "notification": {
+            "title": "Posible crisis: P-007",
+            "body": "Detectada a las 20:01. Toca para verla y marcar Visto."
+          },
+          "data": {
+            "v": "1",
+            "tipo": "crisis",
+            "alerta_id": "5b0c3c3e-8d0e-4c43-9a51-2f4b8f1a0a01",
+            "crisis_id": "9e1f0a52-3c1d-4b7e-8f20-6d5a4c3b2a10",
+            "paciente": "P-007",
+            "inicio": "2026-12-17T01:01:00Z",
+            "creada_en": "2026-12-17T01:01:20Z",
+            "enviado_en": "2026-12-17T01:01:22Z"
+          },
+          "android": {
+            "priority": "HIGH",
+            "ttl": "3600s",
+            "notification": {
+              "channel_id": "alertas_crisis",
+              "tag": "9e1f0a52-3c1d-4b7e-8f20-6d5a4c3b2a10"
+            }
+          }
+        }
+      },
+      "leido": {
+        "valido": true,
+        "tipo": "crisis",
+        "alerta_id": "5b0c3c3e-8d0e-4c43-9a51-2f4b8f1a0a01",
+        "crisis_id": "9e1f0a52-3c1d-4b7e-8f20-6d5a4c3b2a10",
+        "paciente": "P-007",
+        "inicio_ms": 1797469260000,
+        "creada_en_ms": 1797469280000,
+        "enviado_en_ms": 1797469282000,
+        "hora_lima": "20:01"
+      }
+    },
+    {
+      "nombre": "escalada: los segundos no redondean la hora",
+      "entrada": {
+        "tipo": "escalada",
+        "alerta_id": "0d6f7a8b-1c2d-4e3f-8a9b-0c1d2e3f4a5b",
+        "crisis_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "paciente": "P-012",
+        "inicio": "2026-12-17T13:05:59+00:00",
+        "creada_en": "2026-12-17T13:06:10+00:00",
+        "enviado_en": "2026-12-17T13:08:11Z",
+        "token": "token-de-prueba-2"
+      },
+      "mensaje": {
+        "message": {
+          "token": "token-de-prueba-2",
+          "notification": {
+            "title": "Crisis sin atender: P-012",
+            "body": "Nadie la marcó como vista. Detectada a las 08:05. Toca para verla."
+          },
+          "data": {
+            "v": "1",
+            "tipo": "escalada",
+            "alerta_id": "0d6f7a8b-1c2d-4e3f-8a9b-0c1d2e3f4a5b",
+            "crisis_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+            "paciente": "P-012",
+            "inicio": "2026-12-17T13:05:59Z",
+            "creada_en": "2026-12-17T13:06:10Z",
+            "enviado_en": "2026-12-17T13:08:11Z"
+          },
+          "android": {
+            "priority": "HIGH",
+            "ttl": "3600s",
+            "notification": {
+              "channel_id": "alertas_crisis",
+              "tag": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+            }
+          }
+        }
+      },
+      "leido": {
+        "valido": true,
+        "tipo": "escalada",
+        "alerta_id": "0d6f7a8b-1c2d-4e3f-8a9b-0c1d2e3f4a5b",
+        "crisis_id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "paciente": "P-012",
+        "inicio_ms": 1797512759000,
+        "creada_en_ms": 1797512770000,
+        "enviado_en_ms": 1797512891000,
+        "hora_lima": "08:05"
+      }
+    },
+    {
+      "nombre": "falsa alarma a medianoche de Lima",
+      "entrada": {
+        "tipo": "falsa_alarma",
+        "alerta_id": "7c8d9e0f-1a2b-4c3d-9e4f-5a6b7c8d9e0f",
+        "crisis_id": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+        "paciente": "P-007",
+        "inicio": "2026-12-17T05:00:00+00:00",
+        "creada_en": "2026-12-17T05:00:21+00:00",
+        "enviado_en": "2026-12-17T05:01:02Z",
+        "token": "token-de-prueba-1"
+      },
+      "mensaje": {
+        "message": {
+          "token": "token-de-prueba-1",
+          "notification": {
+            "title": "Falsa alarma: P-007",
+            "body": "El paciente canceló la alerta de las 00:00."
+          },
+          "data": {
+            "v": "1",
+            "tipo": "falsa_alarma",
+            "alerta_id": "7c8d9e0f-1a2b-4c3d-9e4f-5a6b7c8d9e0f",
+            "crisis_id": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+            "paciente": "P-007",
+            "inicio": "2026-12-17T05:00:00Z",
+            "creada_en": "2026-12-17T05:00:21Z",
+            "enviado_en": "2026-12-17T05:01:02Z"
+          },
+          "android": {
+            "priority": "HIGH",
+            "ttl": "3600s",
+            "notification": {
+              "channel_id": "alertas_crisis",
+              "tag": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e"
+            }
+          }
+        }
+      },
+      "leido": {
+        "valido": true,
+        "tipo": "falsa_alarma",
+        "alerta_id": "7c8d9e0f-1a2b-4c3d-9e4f-5a6b7c8d9e0f",
+        "crisis_id": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+        "paciente": "P-007",
+        "inicio_ms": 1797483600000,
+        "creada_en_ms": 1797483621000,
+        "enviado_en_ms": 1797483662000,
+        "hora_lima": "00:00"
+      }
+    }
+  ],
+  "datos_invalidos": [
+    {
+      "nombre": "otra versión del contrato",
+      "data": {
+        "v": "2",
+        "tipo": "crisis",
+        "alerta_id": "5b0c3c3e-8d0e-4c43-9a51-2f4b8f1a0a01",
+        "crisis_id": "9e1f0a52-3c1d-4b7e-8f20-6d5a4c3b2a10",
+        "paciente": "P-007",
+        "inicio": "2026-12-17T01:01:00Z",
+        "creada_en": "2026-12-17T01:01:20Z",
+        "enviado_en": "2026-12-17T01:01:22Z"
+      },
+      "leido": {
+        "valido": false
+      }
+    },
+    {
+      "nombre": "tipo desconocido",
+      "data": {
+        "v": "1",
+        "tipo": "recordatorio",
+        "alerta_id": "5b0c3c3e-8d0e-4c43-9a51-2f4b8f1a0a01",
+        "crisis_id": "9e1f0a52-3c1d-4b7e-8f20-6d5a4c3b2a10",
+        "paciente": "P-007",
+        "inicio": "2026-12-17T01:01:00Z",
+        "creada_en": "2026-12-17T01:01:20Z",
+        "enviado_en": "2026-12-17T01:01:22Z"
+      },
+      "leido": {
+        "valido": false
+      }
+    },
+    {
+      "nombre": "falta alerta_id",
+      "data": {
+        "v": "1",
+        "tipo": "crisis",
+        "crisis_id": "9e1f0a52-3c1d-4b7e-8f20-6d5a4c3b2a10",
+        "paciente": "P-007",
+        "inicio": "2026-12-17T01:01:00Z",
+        "creada_en": "2026-12-17T01:01:20Z",
+        "enviado_en": "2026-12-17T01:01:22Z"
+      },
+      "leido": {
+        "valido": false
+      }
+    },
+    {
+      "nombre": "inicio sin fecha válida",
+      "data": {
+        "v": "1",
+        "tipo": "crisis",
+        "alerta_id": "5b0c3c3e-8d0e-4c43-9a51-2f4b8f1a0a01",
+        "crisis_id": "9e1f0a52-3c1d-4b7e-8f20-6d5a4c3b2a10",
+        "paciente": "P-007",
+        "inicio": "ayer",
+        "creada_en": "2026-12-17T01:01:20Z",
+        "enviado_en": "2026-12-17T01:01:22Z"
+      },
+      "leido": {
+        "valido": false
+      }
+    },
+    {
+      "nombre": "mensaje vacío (por ejemplo, uno de prueba desde la consola)",
+      "data": {},
+      "leido": {
+        "valido": false
+      }
+    }
+  ]
+}

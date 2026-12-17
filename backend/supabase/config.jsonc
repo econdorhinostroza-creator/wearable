@@ -449,6 +449,16 @@
     }
   },
 
+  // Configuracion por Edge Function (claves: verify_jwt, entrypoint, import_map, enabled).
+  // https://supabase.com/docs/guides/functions/function-configuration
+  "functions": {
+    // La llama la base con pg_net y no tiene token de usuario: se autentica con la cabecera
+    // x-push-secreto (variable PUSH_SECRETO), no con un JWT.
+    "enviar-push": {
+      "verify_jwt": false
+    }
+  },
+
   "edge_runtime": {
     "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.
