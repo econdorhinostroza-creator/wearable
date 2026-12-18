@@ -55,6 +55,18 @@ Las horas asumen ventanas de 10 s sin solape.
 - La EDA ayuda a bajar las falsas alarmas (1,5 % a 4,5 % de las ventanas normales frente a 7 % a 18 % sin ella), pero aun así son varias por hora si se alertara ventana a ventana. Hace falta suavizar en el tiempo y ajustar el umbral antes de hablar de falsas alarmas por día.
 - El modelo v1 exportado se entrenó con todas las ventanas, incluida la sesión de E12, que no tiene EDA útil. Al excluir esa sesión del entrenamiento, las falsas alarmas de la variante con EDA bajaron a menos de la mitad, lo que sugiere que esa EDA inservible lo perjudicaba. Conviene reentrenar una versión sin esa sesión.
 
+## Modelos para la demo del reproductor
+
+El modelo v1 se entrenó con ventanas de estas mismas crisis, así que **no sirve para la demo**: sus aciertos serían de datos ya vistos. Cada evento se prueba con el modelo del pliegue que dejó fuera su sesión (`por_sesion/`), según `demo_modelos_por_evento.csv`:
+
+| Evento | Sesión | Modelo |
+|---|---|---|
+| E01 | 1598624269_A01EE3 | `modelo-completo-sin-E01` (ACC+BVP+EDA) |
+| E09 y E10 | 1604525961_A02294 | `modelo-completo-sin-E09+E10` (ACC+BVP+EDA) |
+| E12 | 1617460460_A01EEC | `modelo-sin_EDA-sin-E12` (solo ACC+BVP) |
+
+En código: `inferencia.modelo_de_evento("E01")` devuelve ese modelo y se usa con `predecir(ventana, modelo=...)`. Las ventanas de prueba de cada pliegue están en `division_por_sesion_v1.csv`. Todas las ventanas de esas sesiones son de prueba para su modelo, también las que el reproductor recorta de los zips originales.
+
 ## Qué señales pesan más (modelo v1)
 
 EDA_std 0,40; ACC_std 0,22; ACC_energia 0,13; EDA_energia 0,08; EDA_mean 0,08; BVP_std 0,03; ACC_mean 0,03; BVP_energia 0,02; BVP_mean 0,02. Las tres características de EDA suman cerca del 56 %.

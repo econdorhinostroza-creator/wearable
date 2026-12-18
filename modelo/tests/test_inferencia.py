@@ -76,3 +76,24 @@ def test_modelo_sin_eda_no_exige_eda():
     del v["eda"]
     res = inferencia.predecir(v, modelo=modelo)
     assert 0 <= res["confianza"] <= 100
+
+
+@pytest.mark.parametrize("evento", ["E01", "E09", "E10", "E12"])
+def test_cada_evento_de_la_demo_tiene_su_modelo(evento):
+    modelo = inferencia.modelo_de_evento(evento)
+    usa_eda = any(c.startswith("EDA") for c in modelo.feature_names_in_)
+    assert usa_eda == (evento != "E12")
+    v = ventana_de_prueba()
+    if not usa_eda:
+        del v["eda"]  # E12 no tiene EDA útil
+    res = inferencia.predecir(v, modelo=modelo)
+    assert 0 <= res["confianza"] <= 100
+
+
+def test_e09_y_e10_comparten_modelo():
+    assert inferencia.modelo_de_evento("E09") is inferencia.modelo_de_evento("E10")
+
+
+def test_evento_sin_modelo_de_demo():
+    with pytest.raises(KeyError, match="E99"):
+        inferencia.modelo_de_evento("E99")
