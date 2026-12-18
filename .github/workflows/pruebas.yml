@@ -1,0 +1,55 @@
+# Pruebas automáticas de cada PR y de main (E1.1).
+# 1) Python: compila los scripts y corre las pruebas del modelo.
+# 2) Supabase: levanta Supabase local (migraciones + seed.sql) y corre las pruebas de backend/supabase/pruebas.
+name: Pruebas
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        run: pip install -r modelo/requirements.txt
+      - name: Compilar los scripts de datos y del modelo
+        run: python -m compileall -q datos modelo
+      - name: Pruebas del modelo
+        run: pytest -q modelo/tests
+
+  supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Levantar Supabase local (aplica migraciones y seed.sql)
+        working-directory: backend
+        run: supabase start
+      - name: Pruebas de roles
+        run: |
+          set -o pipefail
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres < backend/supabase/pruebas/prueba_roles.sql 2>&1 \
+            | python3 .github/scripts/revisar_pruebas.py
+      - name: Pruebas de admin y reenvío
+        run: |
+          set -o pipefail
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres < backend/supabase/pruebas/prueba_admin_reenvio.sql 2>&1 \
+            | python3 .github/scripts/revisar_pruebas.py
+      - name: Pruebas de sincronización (si existen)
+        run: |
+          set -o pipefail
+          f=backend/supabase/pruebas/prueba_sincronizar.sql
+          if [ -f "$f" ]; then
+            psql postgresql://postgres:postgres@127.0.0.1:54322/postgres < "$f" 2>&1 \
+              | python3 .github/scripts/revisar_pruebas.py --errores-esperados 4
+          else
+            echo "No existe $f en esta rama"
+          fi
