@@ -1,6 +1,6 @@
 -- Prueba de tokens de push, alertas, escalado y falsa alarma. Todo en una transaccion con ROLLBACK.
 -- Uso: docker exec -i supabase_db_backend psql -U postgres -d postgres < backend\supabase\pruebas\prueba_alertas.sql
--- Debe mostrar 10 filas en OK.
+-- Debe mostrar 12 filas en OK.
 \set ON_ERROR_STOP off
 \pset footer off
 begin;
@@ -60,7 +60,7 @@ insert into crisis (paciente_id, dispositivo_id, boot_id, t_ms_inicio, inicio, c
 reset role;
 select set_config('request.jwt.claim.sub', :'u_enf', true) \gset
 set local role authenticated;
-update alertas set visto_en = now() where crisis_id = (select id from crisis where boot_id = 5002);
+select marcar_visto((select id from alertas where crisis_id = (select id from crisis where boot_id = 5002) and destinatario_id = :'u_enf'::uuid)) as visto_ok \gset
 reset role;
 select escalar_alertas(interval '0') as ignorado \gset
 insert into r select 9, 'alerta vista: no escala', '0', count(*)::text
@@ -73,6 +73,19 @@ set local role authenticated;
 select marcar_falsa_alarma(:'c1'::uuid) as n_f1 \gset
 reset role;
 insert into r values (10, 'el paciente marca falsa alarma en sus alertas', '2', :'n_f1');
+
+-- 11 y 12: marcar_visto es la unica via
+select id::text as al1 from alertas where crisis_id = (select id from crisis where boot_id = 5001) and destinatario_id = :'u_enf'::uuid \gset
+select set_config('request.jwt.claim.sub', :'u_enf', true) \gset
+set local role authenticated;
+with u as (update alertas set enviada_en = now() - interval '1 day' returning 1)
+  insert into r select 11, 'la enfermera ya no puede editar su alerta directamente', '0', count(*)::text from u;
+reset role;
+select set_config('request.jwt.claim.sub', :'u_pac2', true) \gset
+set local role authenticated;
+select marcar_visto(:'al1'::uuid)::text as ajena \gset
+reset role;
+insert into r values (12, 'otro usuario no puede marcar vista una alerta ajena', 'false', :'ajena');
 
 select n, prueba, esperado, obtenido, case when esperado = obtenido then 'OK' else 'REVISAR' end as resultado from r order by n;
 rollback;
