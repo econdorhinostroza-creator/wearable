@@ -49,7 +49,7 @@ Se deja fuera una sesión completa a la vez (E01, E09+E10 y E12), con todas sus 
 | E10 | 8/17 (47 %) | 173/2508 (6,9 %) | 25 |
 | E12 | 17/17 (100 %) | 397/2289 (17,3 %) | 62 |
 
-Las horas asumen ventanas de 10 s sin solape.
+Las falsas por hora suponen que el detector evalúa una ventana cada 10 s (proporción de ventanas normales marcadas × 360; el doble si evalúa cada 5 s). Las ventanas normales de la base están muestreadas una por minuto, así que las horas no son horas continuas de registro.
 
 - Los cuatro eventos se detectan en al menos una ventana, pero la sensibilidad por ventana va de 47 % a 100 %.
 - La EDA ayuda a bajar las falsas alarmas (1,5 % a 4,5 % de las ventanas normales frente a 7 % a 18 % sin ella), pero aun así son varias por hora si se alertara ventana a ventana. Hace falta suavizar en el tiempo y ajustar el umbral antes de hablar de falsas alarmas por día.

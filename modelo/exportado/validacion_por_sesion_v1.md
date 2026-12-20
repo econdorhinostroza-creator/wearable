@@ -1,8 +1,8 @@
 # Validación por sesión (modelo v1)
 
-Cada pliegue deja fuera una sesión completa. Las falsas alarmas se miden sobre todas las ventanas normales de esa sesión. Las horas asumen ventanas de 10 s sin solape.
+Cada pliegue deja fuera una sesión completa. Las falsas alarmas se miden sobre todas las ventanas normales de esa sesión. Las falsas por hora suponen que el detector evalúa una ventana cada 10 s (proporción de ventanas normales marcadas × 360; el doble si evalúa cada 5 s). Las ventanas normales de la base están muestreadas una por minuto, así que las horas no son horas continuas de registro.
 
-| Variante | Pliegue | Evento | Ictales detectadas | Falsas alarmas | Horas aprox. | Falsas por hora aprox. |
+| Variante | Pliegue | Evento | Ictales detectadas | Falsas alarmas | Horas equivalentes | Falsas por hora aprox. |
 |---|---|---|---|---|---|---|
 | completo | E01 | E01 | 21/21 (100 %) | 94/2089 (4.5 %) | 5.8 | 16 |
 | sin_EDA | E01 | E01 | 21/21 (100 %) | 373/2089 (17.9 %) | 5.8 | 64 |
