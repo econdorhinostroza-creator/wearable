@@ -75,7 +75,7 @@ EDA_std 0,40; ACC_std 0,22; ACC_energia 0,13; EDA_energia 0,08; EDA_mean 0,08; B
 
 1. Pocos eventos (4) y probablemente un solo paciente: no demuestra que funcione en otras personas.
 2. Con tan pocos eventos, cada pliegue entrena con muy pocas ventanas ictales; las cifras varían mucho entre eventos.
-3. Las horas de las falsas alarmas asumen ventanas de 10 s sin solape; con solape serían menos horas y más falsas por hora.
+3. Las falsas por hora dependen de cada cuánto evalúa el detector (ver la nota de las tablas): con una ventana cada 5 s serían el doble.
 4. El modelo v1 necesita ACC, BVP y EDA y depende mucho de EDA. En ventanas sin EDA útil (E12, SeizeIT2) hay que usar la variante solo ACC+BVP, que da más falsas alarmas.
 5. La "energía" incluye el componente de frecuencia cero, así que para EDA es casi igual a la media.
 6. El contrato de la pulsera usa 50 Hz, cuentas del ADXL345 y mV. En modo modelo, el reproductor prepara la ventana con el código de `datos/extraccion` (mismos filtros, en g, sin re-centrar) y la pasa por `inferencia.py`. Con la pulsera real habrá que adaptar la entrada o reentrenar.
