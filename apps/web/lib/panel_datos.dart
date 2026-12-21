@@ -179,11 +179,10 @@ class PanelDatos {
         .subscribe();
   }
 
-  /// Marca la alerta como vista (la política alertas_visto lo permite al destinatario).
-  Future<void> marcarVisto(String alertaId) async {
-    await _cliente
-        .from('alertas')
-        .update({'visto_en': DateTime.now().toUtc().toIso8601String()}).eq(
-            'id', alertaId);
+  /// Marca la alerta como vista llamando a la función marcar_visto de la base.
+  /// Devuelve false si la alerta no era del usuario, no existe o ya estaba vista.
+  Future<bool> marcarVisto(String alertaId) async {
+    final respuesta = await _cliente.rpc('marcar_visto', params: {'p_alerta': alertaId});
+    return respuesta == true;
   }
 }

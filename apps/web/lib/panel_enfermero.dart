@@ -58,8 +58,11 @@ class _PanelEnfermeroState extends State<PanelEnfermero> {
 
   Future<void> _marcarVisto(AlertaPendiente a) async {
     try {
-      await _datos.marcarVisto(a.alerta.id);
+      final marcada = await _datos.marcarVisto(a.alerta.id);
       await _recargar();
+      if (!marcada && mounted) {
+        setState(() => _error = 'Esa alerta ya estaba vista o no es tuya.');
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() => _error = 'No se pudo marcar la alerta como vista.');
