@@ -29,6 +29,23 @@ def modelos_por_evento(ruta):
         return {fila["id_evento"]: fila for fila in csv.DictReader(f)}
 
 
+def fases(ruta):
+    """Ventanas marcadas como crisis antes, durante y después de la crisis etiquetada."""
+    with open(ruta, encoding="utf-8", newline="") as f:
+        filas = [(float(r["s_desde_inicio_etiquetado"]), int(r["crisis"]), int(r["etiqueta_ictal"]))
+                 for r in csv.DictReader(f)]
+    ictales = [t for t, _, e in filas if e]
+    if not ictales:
+        return None
+    desde, hasta = min(ictales), max(ictales)
+    cuentas = {"antes": [0, 0], "durante": [0, 0], "despues": [0, 0]}
+    for t, c, _ in filas:
+        fase = "antes" if t < desde else "despues" if t > hasta else "durante"
+        cuentas[fase][0] += c
+        cuentas[fase][1] += 1
+    return cuentas
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--resumen", required=True, type=Path)
@@ -77,6 +94,32 @@ def main():
     if retrasos:
         resumen += (f"; el retraso va de {min(retrasos):g} a {max(retrasos):g} s "
                     f"(mediana {statistics.median(retrasos):g} s)")
+    por_fase = []
+    for fila in filas:
+        ruta = a.resumen.parent / f"{fila['id_evento']}_ventanas.csv"
+        c = fases(ruta) if ruta.exists() else None
+        if c:
+            def celda(k):
+                m, n = c[k]
+                return f"{m}/{n} ({100 * m / n:.0f} %)" if n else "—"
+            por_fase.append(f"| {fila['id_evento']} | {celda('antes')} | {celda('durante')} | {celda('despues')} |")
+    if por_fase:
+        lineas += [
+            "",
+            "## Dónde marca crisis el modelo",
+            "",
+            "Ventanas marcadas como crisis sobre el total de ventanas de cada tramo del recorte "
+            "(unos 3 min antes del inicio, la crisis y unos 15 min después).",
+            "",
+            "| Evento | Antes de la crisis | Durante la crisis | Después de la crisis |",
+            "|---|---|---|---|",
+        ] + por_fase + [
+            "",
+            "El tramo posterior a la crisis es el más largo del recorte y el cuerpo suele seguir alterado "
+            "(movimiento, EDA alta): si las marcas se concentran ahí, no son falsas alarmas de la vida diaria. "
+            "Por eso estas cifras no son comparables con las de la validación por sesión "
+            "(`validacion_por_sesion_v1.md`), que mide sobre ventanas normales de cualquier momento del día.",
+        ]
     lineas += [
         "",
         resumen + ".",

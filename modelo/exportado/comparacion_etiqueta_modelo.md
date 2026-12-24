@@ -9,6 +9,19 @@ Cada recorte de crisis se pasa por el modelo del pliegue que dejó fuera su sesi
 | E10 | completo (E09+E10) | sí | 25 | 76 % (17 ventanas) | 5 | 16.8 | 29 % |
 | E12 | sin_EDA (E12) | sí | 5 | 100 % (18 ventanas) | 14 | 47.1 | 52 % |
 
+## Dónde marca crisis el modelo
+
+Ventanas marcadas como crisis sobre el total de ventanas de cada tramo del recorte (unos 3 min antes del inicio, la crisis y unos 15 min después).
+
+| Evento | Antes de la crisis | Durante la crisis | Después de la crisis |
+|---|---|---|---|
+| E01 | 35/35 (100 %) | 22/22 (100 %) | 64/179 (36 %) |
+| E09 | 3/35 (9 %) | 7/15 (47 %) | 82/179 (46 %) |
+| E10 | 7/35 (20 %) | 13/17 (76 %) | 56/179 (31 %) |
+| E12 | 1/35 (3 %) | 18/18 (100 %) | 110/179 (61 %) |
+
+El tramo posterior a la crisis es el más largo del recorte y el cuerpo suele seguir alterado (movimiento, EDA alta): si las marcas se concentran ahí, no son falsas alarmas de la vida diaria. Por eso estas cifras no son comparables con las de la validación por sesión (`validacion_por_sesion_v1.md`), que mide sobre ventanas normales de cualquier momento del día.
+
 El modelo detectó 4 de 4 eventos; el retraso va de 5 a 25 s (mediana 15 s).
 
 ## Cómo leer la tabla
