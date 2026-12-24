@@ -20,6 +20,6 @@ convertidas al contrato BLE v0.1 (datos/reproductor/cargar_prueba.py).
 
 ## Límites de la medición
 - Supabase local; en la nube el tamaño de las tablas debe ser parecido, pero conviene confirmarlo.
-- Las señales todavía no se suben a Storage (faltan sus políticas); su tamaño se midió en archivo.
+- El tamaño de las señales se midió en archivo; ya existen las políticas de Storage (docs/senales-storage.md) y la versión submuestreada pesa unos 90 KB por crisis.
 - Los resúmenes simulados tienen todos los campos llenos; con fc_lpm vacío ocuparían un poco menos.
 - La señal usa el formato provisional del contrato v0.1 (14 B por muestra a 50 Hz).

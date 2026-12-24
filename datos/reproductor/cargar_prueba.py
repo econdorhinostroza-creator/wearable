@@ -10,25 +10,25 @@ Salida en reproduccion/:
   - medir_espacio.sql: mide cuánto ocupa una semana de resúmenes de un paciente (dentro de una
     transacción que termina en ROLLBACK) y lo cargado.
   - senales/<id_evento>.bin: la señal de cada crisis como la guardaría la app (bytes CRUDA
-    seguidos), para medir el espacio en Storage. No se suben a Storage todavía.
+    seguidos), para medir el espacio en Storage.
+  - senales/<id_evento>.sub.json: la misma señal submuestreada (2000 puntos por canal) para la
+    web (senales_sub.py, docs/senales-storage.md). Su fila en senales lleva submuestreada = true.
+    Los dos archivos se suben a Storage con subir_senales.py.
 Cada crisis usa su propio boot_id (1, 2, 3...), para que no choquen sus claves naturales.
 """
 import json
 from pathlib import Path
 
 import ble
+import senales_sub
 
 CARPETA = Path("reproduccion")
 PACIENTE = "P-007"
 
 
 def eda_mv_a_us(v):
-    if v == 0:
-        return "null"
-    r = (v - 500) / 500
-    if not 0 <= r < 1:
-        return "null"
-    return f"{10 * r / (1 - r):.3f}"
+    x = senales_sub.eda_mv_a_us(v)
+    return "null" if x is None else f"{x:.3f}"
 
 
 def main():
@@ -66,6 +66,10 @@ def main():
         resumen_tamanos.append((cab["id_evento"], len(datos)))
         t_desde = min(m["t0"] for m, _ in crudas)
         t_hasta = max(m["t0"] + ble.PERIODO_MS * (m["n"] - 1) for m, _ in crudas)
+        sub = senales_sub.submuestrear(senales_sub.muestras_de_paquetes([m for m, _ in crudas]),
+                                       PACIENTE, cab["id_evento"], ev_ini["t_ini"])
+        (CARPETA / "senales" / f"{cab['id_evento']}.sub.json").write_text(
+            json.dumps(sub, separators=(",", ":")), encoding="utf-8")
 
         sql.append(f"-- {cab['id_evento']} ({cab['sesion']}), boot_id {b_id}")
         for r in resumenes:
@@ -86,6 +90,12 @@ def main():
             f"values ((select id from crisis where dispositivo_id = {disp} and boot_id = {b_id} "
             f"and t_ms_inicio = {ev_ini['t_ini']}), 'senales/{PACIENTE}/{cab['id_evento']}.bin', "
             f"{t_desde}, {t_hasta}, 50, false) on conflict do nothing;")
+        sql.append(
+            "insert into senales (crisis_id, ruta_storage, t_desde_ms, t_hasta_ms, frecuencia_hz, submuestreada) "
+            f"values ((select id from crisis where dispositivo_id = {disp} and boot_id = {b_id} "
+            f"and t_ms_inicio = {ev_ini['t_ini']}), 'senales/{PACIENTE}/{cab['id_evento']}.sub.json', "
+            f"{sub['t_desde_ms']}, {sub['t_hasta_ms']}, {senales_sub.cubetas_por_segundo(sub)}, true) "
+            "on conflict do nothing;")
     sql += ["commit;",
             "select (select count(*) from resumenes) as resumenes, (select count(*) from crisis) as crisis, "
             "(select count(*) from senales) as senales;"]
@@ -111,6 +121,8 @@ rollback;
     for ev, n in resumen_tamanos:
         print(f"{ev}: señal de la crisis = {n / 1024:.0f} KB")
     print(f"Promedio por crisis: {sum(n for _, n in resumen_tamanos) / len(resumen_tamanos) / 1024:.0f} KB")
+    for ruta in sorted((CARPETA / "senales").glob("*.sub.json")):
+        print(f"{ruta.name}: {ruta.stat().st_size / 1024:.0f} KB")
     print("Listo: reproduccion/carga_prueba.sql y reproduccion/medir_espacio.sql")
 
 

@@ -50,7 +50,9 @@ docker exec -i supabase_db_backend psql -U postgres -d postgres < reproduccion\m
   del paciente P-007; cada crisis con su propio boot_id) y medir_espacio.sql. También deja la
   señal de cada crisis como la guardaría la app en reproduccion/senales/<id_evento>.bin.
 - carga_prueba.sql se puede correr varias veces sin duplicar filas. db reset la borra.
-- Las señales todavía no se suben a Storage (faltan sus políticas); ruta_storage queda anotada.
+- Subir las señales a Storage (después de cargar_prueba.py y de aplicar la migración de Storage):
+  `python subir_senales.py CONTRASENA_DE_paciente007`. Sube los .bin y los .sub.json como el
+  paciente P-007 (así se prueban las políticas). Formato y rutas: docs/senales-storage.md.
 
 ## Modo modelo (E3.1)
 

@@ -39,7 +39,7 @@ sin_revisar (por defecto), confirmada, falso_positivo. Solo el epileptólogo asi
 
 ## Pendiente
 - Tabla de contactos y mensajes de falsa alarma (Sprint 4).
-- Políticas de Storage para las señales.
+- (Hecho) Políticas de Storage para las señales: ver docs/senales-storage.md.
 - Confirmar con Ariana y Joseph los campos que necesitan.
 
 ## API de sincronización (app → Supabase)
