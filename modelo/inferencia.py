@@ -18,12 +18,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import csv
+
 import joblib
 import numpy as np
 import pandas as pd
 from scipy.fft import fft
 
 RUTA_MODELO = Path(__file__).resolve().parent / "exportado" / "modelo-v1.joblib"
+RUTA_DEMO = Path(__file__).resolve().parent / "exportado" / "demo_modelos_por_evento.csv"
 
 # El modelo dice "crisis" cuando su probabilidad es mayor que este umbral
 # (igual que model.predict). La confianza es esa probabilidad de 0 a 100.
@@ -38,6 +41,7 @@ COLUMNAS = [
 FORMAS = {"acc": (320, 3), "bvp": (640,), "eda": (40,)}
 
 _modelo = None
+_modelos_demo = {}
 
 
 def cargar_modelo():
@@ -113,3 +117,23 @@ def predecir(ventana, umbral: float = UMBRAL, modelo=None) -> dict:
     x = caracteristicas_lote(s["acc"][None], s["bvp"][None], eda)[columnas]
     probabilidad = float(modelo.predict_proba(x)[0, 1])
     return {"crisis": probabilidad > umbral, "confianza": int(round(probabilidad * 100))}
+
+
+def modelo_de_evento(id_evento: str):
+    """Modelo que la demo debe usar para un evento (E01, E09, E10 o E12).
+
+    Cada evento se prueba con un modelo que NUNCA vio su sesión durante el
+    entrenamiento (ver exportado/demo_modelos_por_evento.csv). No uses el modelo v1
+    para la demo: se entrenó con ventanas de estas mismas crisis.
+    Para E12 devuelve el modelo solo ACC+BVP, porque esa sesión no tiene EDA útil.
+    """
+    with open(RUTA_DEMO, encoding="utf-8", newline="") as f:
+        filas = {fila["id_evento"]: fila for fila in csv.DictReader(f)}
+    if id_evento not in filas:
+        raise KeyError(
+            f"Sin modelo de demo para {id_evento!r}. Eventos con modelo: {sorted(filas)}"
+        )
+    ruta = RUTA_DEMO.parent / filas[id_evento]["modelo"]
+    if ruta not in _modelos_demo:  # eventos de una misma sesión comparten modelo
+        _modelos_demo[ruta] = joblib.load(ruta)
+    return _modelos_demo[ruta]
