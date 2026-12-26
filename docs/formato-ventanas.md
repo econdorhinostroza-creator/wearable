@@ -39,7 +39,7 @@ Estado: borrador. Lo marcado "confirmar" aún no está verificado.
 | E12 | 1617460460_A01EEC | 85 s | 17 | 90 s | 2021-04-04 12:18:15 | Sí | No |
 
 - "Duración etiquetada" es la del intervalo en intervalos_ictales.csv; "Cubren" va del inicio de la primera ventana al final de la última
-- Señales utilizables: E01, E09 y E10 tienen ACC, EDA y BVP. E12 solo tiene ACC útil: su EDA está casi en cero (usar_eda = No). meta.csv no tiene columna para la BVP; revisar la BVP de E12 (confirmar)
+- Señales utilizables: E01, E09 y E10 tienen ACC, EDA y BVP. E12 tiene ACC y BVP útiles (BVP a 64 Hz, sin NaN ni tramos planos); su EDA está casi en cero (usar_eda = No). meta.csv no tiene columna para la BVP, por lo que conviene agregarla.
 - Etiquetado: manual, marcado sobre las gráficas de las señales con ayuda de las notas de 1110.txt. En E09 y E10 solo se etiqueta la ráfaga sostenida inicial
 - Umbral de solape: una ventana es ictal si su centro cae dentro del intervalo (inicio ≤ centro ≤ fin), es decir, si se solapa al menos 5 s con él. Verificado en preprocesar_ventanas.py y en los 4 eventos (con 4 s de solape no se etiqueta y con 6 s sí)
 - Intervalos que no son ictales en intervalos_ictales.csv (15 intervalos en total, 4 ictales):
