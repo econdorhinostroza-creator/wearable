@@ -1,0 +1,8 @@
+variante,pliegue,evento,ictales_prueba,detectadas,sensibilidad,evento_detectado,normales_prueba,falsas_alarmas,proporcion_falsas,horas_aprox_si_10s_sin_solape,ictales_entrenamiento
+completo,E01,E01,21,21,1.0,True,2089,94,0.045,5.8,31
+sin_EDA,E01,E01,21,21,1.0,True,2089,373,0.1786,5.8,48
+completo,E09+E10,E09,14,7,0.5,True,2508,37,0.0148,7.0,21
+completo,E09+E10,E10,17,13,0.765,True,2508,37,0.0148,7.0,21
+sin_EDA,E09+E10,E09,14,11,0.786,True,2508,173,0.069,7.0,38
+sin_EDA,E09+E10,E10,17,8,0.471,True,2508,173,0.069,7.0,38
+sin_EDA,E12,E12,17,17,1.0,True,2289,397,0.1734,6.4,52
