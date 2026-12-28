@@ -7,19 +7,23 @@ Uso (desde la carpeta de datos, con Supabase encendido y después de cargar_prue
     python subir_senales.py CONTRASENA_DE_paciente007
 Opciones: --paciente P-007  --correo paciente007@example.com  --carpeta reproduccion/senales
           --url http://127.0.0.1:54321  --clave <clave publicable>
+La clave publicable también se puede dar con la variable de entorno SUPABASE_PUBLISHABLE_KEY
+(para otro proyecto que no sea el local).
 
 Si un archivo ya está subido lo deja como está (no se pueden modificar ni borrar con sesión de usuario).
 Para volver a subirlo, bórralo antes desde Studio (Storage) o con la clave de servicio.
 """
 import argparse
 import json
+import os
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-CLAVE_LOCAL = "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH"   # clave local por defecto (no es secreta)
+CLAVE_LOCAL = os.environ.get("SUPABASE_PUBLISHABLE_KEY",
+                             "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH")   # por defecto la clave local (no es secreta)
 BUCKET = "senales"
 TIPOS = {".bin": "application/octet-stream", ".json": "application/json"}
 

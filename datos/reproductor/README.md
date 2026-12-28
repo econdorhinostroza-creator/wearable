@@ -72,3 +72,9 @@ python reproductor_modelo.py --comparar-muestras "D:\proyectos\wearable\datos\mu
 - Los números son provisionales: modelo v1 se entrenó con una división por ventana (ver su
   ficha). Cuando Joseph exporte el modelo con división por sesión, basta volver a correrlo.
 - Necesita las librerías de modelo/requirements.txt (scikit-learn 1.9.1).
+
+## Señales submuestreadas y pares de prueba para la app
+- senales_sub.py: versión reducida de la señal de una crisis (formato en docs/senales-storage.md).
+- generar_pares_prueba.py: crea en pares_prueba/ dos pares `.bin` + `.sub.json` con señales sintéticas
+  (sin datos de pacientes), para que la app pruebe su submuestreo contra esta referencia.
+- Pruebas: `python -m pytest datos/reproductor`.

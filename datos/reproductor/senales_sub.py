@@ -16,7 +16,8 @@ G_POR_CUENTA = 0.0039          # ADXL345: 3,9 mg por cuenta
 CANALES = ["acc_x_g", "acc_y_g", "acc_z_g", "acc_mag_g", "ppg_ir", "eda_us"]
 UNIDADES = {
     "acc_x_g": "g", "acc_y_g": "g", "acc_z_g": "g", "acc_mag_g": "g (magnitud del vector)",
-    "ppg_ir": "cuentas crudas del canal infrarrojo (24 bits)", "eda_us": "microsiemens (µS)",
+    "ppg_ir": "cuentas crudas del canal infrarrojo (el paquete usa 24 bits; el MAX30102 entrega 18, maximo 262143)",
+    "eda_us": "microsiemens (µS)",
 }
 
 
@@ -31,10 +32,22 @@ def eda_mv_a_us(v):
     return 10 * r / (1 - r)
 
 
-def muestras_de_paquetes(paquetes):
-    """paquetes: mensajes CRUDA ya decodificados con ble.decodificar. Devuelve una lista ordenada
-    de (t_ms, ax, ay, az, ir, eda_mv), sin tiempos repetidos (si el búfer y la señal en vivo se
-    solapan, se queda la primera muestra)."""
+def muestras_de_paquetes(paquetes, boot_id=None):
+    """paquetes: mensajes CRUDA ya decodificados con ble.decodificar (o ble.decodificar_archivo).
+    Devuelve una lista ordenada de (t_ms, ax, ay, az, ir, eda_mv), sin tiempos repetidos (si el
+    búfer y la señal en vivo se solapan, se queda la primera muestra).
+
+    t_ms es el reloj de la pulsera desde su arranque: si la pulsera se reinicia, el reloj vuelve a
+    cero y dos arranques no se pueden mezclar. Si los paquetes traen más de un boot_id y no se
+    indica cuál, falla; con boot_id se queda solo con ese arranque (el de la crisis)."""
+    ids = sorted({p["boot_id"] for p in paquetes})
+    if boot_id is None:
+        if len(ids) > 1:
+            raise ValueError(f"los paquetes mezclan arranques de la pulsera (boot_id {ids}): indica boot_id")
+    else:
+        paquetes = [p for p in paquetes if p["boot_id"] == boot_id]
+        if not paquetes:
+            raise ValueError(f"ningun paquete con boot_id {boot_id} (hay {ids})")
     por_t = {}
     for p in paquetes:
         for k, (ax, ay, az, _red, ir, eda) in enumerate(p["muestras"]):
