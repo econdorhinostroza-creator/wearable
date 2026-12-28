@@ -85,6 +85,7 @@ def detecciones(crisis, separacion):
 def procesar(ruta, salida, separacion):
     d = np.load(ruta)
     ev = ruta.stem
+    modelo = inferencia.modelo_de_evento(ev)
     s = preparar(d)
     t_ini_sig = {k: float(d[f"t_inicio_{k}"]) for k in FS}
     inicio, fin = float(d["inicio_utc"]), float(d["fin_utc"])
@@ -98,7 +99,7 @@ def procesar(ruta, salida, separacion):
         for k in FS:
             a = int(round((t - t_ini_sig[k]) * FS[k]))
             v[k] = s[k][a:a + VENT * FS[k]]
-        r = inferencia.predecir(v)
+        r = inferencia.predecir(v, modelo=modelo)
         ventanas.append((t, r["crisis"], r["confianza"]))
         t += PASO
 
@@ -124,7 +125,7 @@ def procesar(ruta, salida, separacion):
     primera = next((t for t, c, _ in ventanas if c and es_ictal(t)), None)
 
     cab = {"tipo": "cabecera", "id_evento": ev, "sesion": str(d["sesion"]), "modo": "modelo",
-           "modelo": "modelo-v1 (Joseph)", "boot_id": BOOT_ID, "epoch_utc_boot": t_boot,
+           "modelo": "modelo por sesión (sin la sesión de este evento)", "boot_id": BOOT_ID, "epoch_utc_boot": t_boot,
            "contrato": "BLE v0.1 (propuesta del 29-nov-2026)"}
     with open(salida / f"{ev}.jsonl", "w", encoding="utf-8") as f:
         f.write(json.dumps(cab, ensure_ascii=False) + "\n")
@@ -142,7 +143,7 @@ def procesar(ruta, salida, separacion):
     fuera_h = len(fuera) * PASO / 3600
     return {
         "id_evento": ev,
-        "evaluable": "sí" if usar_eda_de(ruta) else "no (sin EDA útil)",
+        "evaluable": "sí" if usar_eda_de(ruta) else "sí (solo ACC+BVP)",
         "ventanas_ictales": len(ictales),
         "detectada": "sí" if primera is not None else "no",
         "retraso_s": round(primera + VENT - inicio, 1) if primera is not None else "",
@@ -206,8 +207,8 @@ def main():
     print(" | ".join(cols))
     for fila in filas:
         print(" | ".join(str(fila[c]) for c in cols))
-    print("Aviso: modelo-v1 se entrenó con una división por ventana (ver su ficha); "
-          "estos números son provisionales hasta la división por sesión.")
+    print("Cada evento usa el modelo entrenado sin su sesión "
+          "(modelo/exportado/demo_modelos_por_evento.csv).")
 
 
 if __name__ == "__main__":

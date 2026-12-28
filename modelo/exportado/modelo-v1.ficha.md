@@ -49,11 +49,23 @@ Se deja fuera una sesión completa a la vez (E01, E09+E10 y E12), con todas sus 
 | E10 | 8/17 (47 %) | 173/2508 (6,9 %) | 25 |
 | E12 | 17/17 (100 %) | 397/2289 (17,3 %) | 62 |
 
-Las horas asumen ventanas de 10 s sin solape.
+Las falsas por hora suponen que el detector evalúa una ventana cada 10 s (proporción de ventanas normales marcadas × 360; el doble si evalúa cada 5 s). Las ventanas normales de la base están muestreadas una por minuto, así que las horas no son horas continuas de registro.
 
 - Los cuatro eventos se detectan en al menos una ventana, pero la sensibilidad por ventana va de 47 % a 100 %.
 - La EDA ayuda a bajar las falsas alarmas (1,5 % a 4,5 % de las ventanas normales frente a 7 % a 18 % sin ella), pero aun así son varias por hora si se alertara ventana a ventana. Hace falta suavizar en el tiempo y ajustar el umbral antes de hablar de falsas alarmas por día.
 - El modelo v1 exportado se entrenó con todas las ventanas, incluida la sesión de E12, que no tiene EDA útil. Al excluir esa sesión del entrenamiento, las falsas alarmas de la variante con EDA bajaron a menos de la mitad, lo que sugiere que esa EDA inservible lo perjudicaba. Conviene reentrenar una versión sin esa sesión.
+
+## Modelos para la demo del reproductor
+
+El modelo v1 se entrenó con ventanas de estas mismas crisis, así que **no sirve para la demo**: sus aciertos serían de datos ya vistos. Cada evento se prueba con el modelo del pliegue que dejó fuera su sesión (`por_sesion/`), según `demo_modelos_por_evento.csv`:
+
+| Evento | Sesión | Modelo |
+|---|---|---|
+| E01 | 1598624269_A01EE3 | `modelo-completo-sin-E01` (ACC+BVP+EDA) |
+| E09 y E10 | 1604525961_A02294 | `modelo-completo-sin-E09+E10` (ACC+BVP+EDA) |
+| E12 | 1617460460_A01EEC | `modelo-sin_EDA-sin-E12` (solo ACC+BVP) |
+
+En código: `inferencia.modelo_de_evento("E01")` devuelve ese modelo y se usa con `predecir(ventana, modelo=...)`. Las ventanas de prueba de cada pliegue están en `division_por_sesion_v1.csv`. Todas las ventanas de esas sesiones son de prueba para su modelo, también las que el reproductor recorta de los zips originales.
 
 ## Qué señales pesan más (modelo v1)
 
@@ -63,7 +75,7 @@ EDA_std 0,40; ACC_std 0,22; ACC_energia 0,13; EDA_energia 0,08; EDA_mean 0,08; B
 
 1. Pocos eventos (4) y probablemente un solo paciente: no demuestra que funcione en otras personas.
 2. Con tan pocos eventos, cada pliegue entrena con muy pocas ventanas ictales; las cifras varían mucho entre eventos.
-3. Las horas de las falsas alarmas asumen ventanas de 10 s sin solape; con solape serían menos horas y más falsas por hora.
+3. Las falsas por hora dependen de cada cuánto evalúa el detector (ver la nota de las tablas): con una ventana cada 5 s serían el doble.
 4. El modelo v1 necesita ACC, BVP y EDA y depende mucho de EDA. En ventanas sin EDA útil (E12, SeizeIT2) hay que usar la variante solo ACC+BVP, que da más falsas alarmas.
 5. La "energía" incluye el componente de frecuencia cero, así que para EDA es casi igual a la media.
 6. El contrato de la pulsera usa 50 Hz, cuentas del ADXL345 y mV. En modo modelo, el reproductor prepara la ventana con el código de `datos/extraccion` (mismos filtros, en g, sin re-centrar) y la pasa por `inferencia.py`. Con la pulsera real habrá que adaptar la entrada o reentrenar.
