@@ -10,3 +10,5 @@ recortes/E09.npz,local Elizabeth (carpeta de datos),DDAA83A4694D8393A1D9F81455E6
 recortes/E10.npz,local Elizabeth (carpeta de datos),AA731646ED404519B4E27209C2E67217CC7ACCF44DEA04ADFB8228EF56162F81,reproductor
 recortes/E12.npz,local Elizabeth (carpeta de datos),0670974FA650A2A14BB27E21EC1725C39CF6E3928A5A97895FA2F452C91A0566,reproductor
 recortes/indice.csv,local Elizabeth (carpeta de datos),5F4D59D067C411413EF573DE08ED2BED881FD274E9C4833F341B0250DC313554,reproductor
+modelo/exportado/division_por_sesion_v1.csv,repo,294483096F788DD86548DA12FE70F3830B3A7BB2BE35390607438CBD849B77C5,prueba_modelo_v1
+modelo/exportado/demo_modelos_por_evento.csv,repo,490E8D73AB714A4C8714A6A6FFB2B40B459E60DB5914952D732648F691992C33,demo_modelos
