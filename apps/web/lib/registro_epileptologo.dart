@@ -6,6 +6,7 @@ import 'estado_paciente.dart';
 import 'patrones.dart';
 import 'registro_datos.dart';
 import 'sesion.dart';
+import 'vista_crisis.dart';
 
 class RegistroEpileptologo extends StatefulWidget {
   const RegistroEpileptologo({super.key});
@@ -71,11 +72,26 @@ class _RegistroEpileptologoState extends State<RegistroEpileptologo> {
     }
   }
 
+  Future<void> _abrirCrisis(Crisis c) async {
+    var codigo = '';
+    for (final p in _pacientes) {
+      if (p.id == _pacienteId) {
+        codigo = p.codigo;
+        break;
+      }
+    }
+    final act = await Navigator.of(context).push<Crisis>(
+      MaterialPageRoute(builder: (_) => VistaCrisis(crisis: c, pacienteCodigo: codigo)),
+    );
+    if (act != null && mounted) await _cargarCrisis();
+  }
+
   Widget _tablaCrisis() {
     if (_crisis.isEmpty) return const Text('Este paciente todavía no tiene crisis registradas.');
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: DataTable(
+        showCheckboxColumn: false,
         columns: const [
           DataColumn(label: Text('Inicio (Lima)')),
           DataColumn(label: Text('Duración')),
@@ -85,7 +101,7 @@ class _RegistroEpileptologoState extends State<RegistroEpileptologo> {
         ],
         rows: [
           for (final c in _crisis.take(50))
-            DataRow(cells: [
+            DataRow(onSelectChanged: (_) => _abrirCrisis(c), cells: [
               DataCell(Text(fechaHoraCorta(utcALima(inicioEfectivo(c))))),
               DataCell(Text(duracionTexto(c.inicio, c.fin))),
               DataCell(Text(c.confianza == null ? '—' : '${c.confianza} %')),
@@ -145,6 +161,8 @@ class _RegistroEpileptologoState extends State<RegistroEpileptologo> {
             const SizedBox(height: 16),
             Text('Registro de crisis (las 50 más recientes)', style: titulo),
             const SizedBox(height: 8),
+            const Text('Toca una fila para abrir la vista en 3 fases y revisarla.'),
+            const SizedBox(height: 4),
             _tablaCrisis(),
             const SizedBox(height: 24),
             Text('Cuándo ocurren: día de la semana y hora (Lima)', style: titulo),
