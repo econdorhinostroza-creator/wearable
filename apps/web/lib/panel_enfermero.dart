@@ -7,6 +7,7 @@ import 'package:wearable_core/wearable_core.dart';
 import 'estado_paciente.dart';
 import 'panel_datos.dart';
 import 'sesion.dart';
+import 'senal_en_vivo.dart';
 
 String _fechaHora(DateTime? t) => t == null ? '—' : fechaHoraCorta(utcALima(t));
 
@@ -168,6 +169,31 @@ class _PanelEnfermeroState extends State<PanelEnfermero> {
                 Text('Pacientes', style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 8),
                 _tabla(panel),
+                if (panel.pacientes.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  Text('Señal en vivo', style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final p in panel.pacientes)
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => VistaSenalEnVivo(
+                                  codigoPaciente: p.codigo,
+                                ),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.show_chart),
+                          label: Text('En vivo · ${p.codigo}'),
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
     );
