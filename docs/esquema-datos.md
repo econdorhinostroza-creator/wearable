@@ -39,7 +39,7 @@ sin_revisar (por defecto), confirmada, falso_positivo. Solo el epileptólogo asi
 
 ## Pendiente
 - Tabla de contactos y mensajes de falsa alarma (Sprint 4).
-- Políticas de Storage para las señales.
+- (Hecho) Políticas de Storage para las señales: ver docs/senales-storage.md.
 - Confirmar con Ariana y Joseph los campos que necesitan.
 
 ## API de sincronización (app → Supabase)
@@ -91,7 +91,7 @@ Content-Type: application/json
 | Código | Cuándo | Cuerpo |
 |---|---|---|
 | 200 | Lote guardado | `{"resumenes_nuevos": n, "crisis_nuevas": n, "senales_nuevas": n}` (0 si todo ya estaba) |
-| 400 | Cuerpo no es JSON, dispositivo_id inválido, listas demasiado largas o valores mal formados | `{"error": "..."}` |
+| 400 | Cuerpo no es JSON, dispositivo_id inválido, listas demasiado largas, valores mal formados o `ruta_storage` que no es de la carpeta del paciente (docs/senales-storage.md) | `{"error": "..."}` |
 | 401 | Falta el token | `{"error": "falta el token"}` |
 | 403 | El dispositivo no es del paciente que llama | `{"error": "..."}` |
 | 404 | El dispositivo no existe | `{"error": "dispositivo no encontrado"}` |
