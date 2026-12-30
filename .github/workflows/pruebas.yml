@@ -90,6 +90,12 @@ jobs:
             echo "No existe $f en esta rama"
           fi
 
+      - name: Pruebas de la señal en vivo (Realtime)
+        run: |
+          set -o pipefail
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres < backend/supabase/pruebas/prueba_realtime.sql 2>&1 \
+            | python3 .github/scripts/revisar_pruebas.py --comprobaciones 18 --errores-esperados 6
+
   deno:
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -22,3 +22,4 @@
 | 27-dic-2026 | El segundo contacto no descarga la señal cruda (ve la crisis y las filas de `senales`); lo leen paciente, enfermero, epileptólogo y admin | Propuesta (PR #24) |
 | 27-dic-2026 | `senales.ruta_storage` se valida en la base (carpeta del paciente de la crisis, extensión según `submuestreada`); `sincronizar` responde 400 y la app no reintenta ese lote | Propuesta (PR #24) |
 | 27-dic-2026 | El `.bin` no lleva versión propia (vale la del paquete CRUDA del contrato BLE); un formato nuevo usa otra extensión y una migración | Propuesta (PR #24) |
+| 29-dic-2026 | La señal en vivo va por Realtime broadcast en el canal privado `senales:<código>`: la reciben paciente, enfermero, epileptólogo y admin (no el segundo contacto); solo el paciente publica en su canal. Requiere «Allow public access» desactivado en el proyecto | Propuesta |
