@@ -104,8 +104,10 @@ La hora va en hora de Lima, en formato `HH:mm` de 24 horas.
    app lo muestra en el mismo canal `alertas_crisis`.
 4. Al tocar el aviso abre la pantalla de la alerta (`alerta_id`). Si no hay sesión, pide iniciarla
    y después la abre.
-5. El botón Visto actualiza `alertas.visto_en = now()` de esa alerta (lo permite la política
-   `alertas_visto`). Cuando alguien marca Visto, `escalar_alertas()` ya no escala esa crisis.
+5. El botón Visto llama a `marcar_visto(p_alerta)` (`supabase.rpc('marcar_visto', { p_alerta: id })`),
+   que guarda `visto_en` con la hora del servidor. La tabla `alertas` ya no tiene política de
+   UPDATE: nadie la cambia directamente por la API. Cuando alguien marca Visto, `escalar_alertas()`
+   ya no escala esa crisis.
 6. Un `falsa_alarma` marca la crisis como cancelada en la pantalla si está abierta.
 
 ## 4. Lo que hace la función
@@ -136,8 +138,5 @@ necesita, para que ninguna clave pase por chat.
 - Pasar del token de registro al Firebase Installation ID (FID). Firebase marcó `getToken()` como
   obsoleto en junio de 2026, pero el campo `token` de la API v1 acepta los dos durante la
   transición y no hay fecha de retiro, así que no afecta al piloto.
-- Visto con la hora del servidor: hoy la app envía la hora del celular, y la política
-  `alertas_visto` deja cambiar otras columnas de la alerta. Propuesta: una función
-  `marcar_visto(p_alerta)` que use `now()` y quitar esa política.
 - Qué debe ver el enfermero si la falsa alarma se procesa antes que el aviso de crisis (hoy solo
   recibe "Falsa alarma").
