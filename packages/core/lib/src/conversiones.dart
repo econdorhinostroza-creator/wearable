@@ -48,10 +48,17 @@ double accCuentasAG(int cuentas) => cuentas * gPorCuenta;
 double magnitudAcc(double x, double y, double z) => sqrt(x * x + y * y + z * z);
 
 /// Hora UTC a hora de Lima (UTC-5, sin horario de verano).
-/// Devuelve un DateTime cuyos campos (hour, minute...) son la hora de Lima.
+/// Devuelve un DateTime solo para mostrar la hora de Lima; no debe usarse para almacenar instantes UTC.
 DateTime utcALima(DateTime t) => t.toUtc().subtract(const Duration(hours: 5));
 
 /// Milisegundos desde la época (UTC) a hora de Lima.
-DateTime horaLima(int epochMsUtc) => utcALima(
-      DateTime.fromMillisecondsSinceEpoch(epochMsUtc, isUtc: true),
-    );
+DateTime horaLima(int epochMsUtc) =>
+    utcALima(DateTime.fromMillisecondsSinceEpoch(epochMsUtc, isUtc: true));
+
+/// Formatea un instante como HH:mm en la hora de Lima.
+String formatoHoraLima(DateTime instante) {
+  final hora = utcALima(instante);
+  final hh = hora.hour.toString().padLeft(2, '0');
+  final mm = hora.minute.toString().padLeft(2, '0');
+  return '$hh:$mm';
+}

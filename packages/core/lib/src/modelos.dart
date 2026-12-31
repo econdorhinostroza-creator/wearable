@@ -94,8 +94,8 @@ class Paciente {
 /// Fila de la tabla `crisis`.
 ///
 /// La clave natural es (dispositivoId, bootId, tMsInicio): reenviar la misma
-/// crisis no la duplica. `id` puede ser null al crearla; si la app lo genera
-/// (uuid), debe mandarlo para que los reintentos sean idempotentes.
+/// crisis no la duplica. La RPC sincronizar_lote identifica la crisis
+/// por su clave natural y no utiliza el id enviado por la app.
 class Crisis {
   const Crisis({
     this.id,
@@ -186,8 +186,10 @@ class Crisis {
       };
 }
 
-/// Fila de la tabla `alertas`. `id` lo genera la app (uuid) para poder
-/// reintentar la subida ignorando duplicados.
+/// Fila de la tabla alertas. La base de datos crea las alertas mediante
+/// crisis_crea_alertas y escalar_alertas.
+/// Visto y falsa alarma se registran mediante marcar_visto
+/// y marcar_falsa_alarma, respectivamente.
 class Alerta {
   const Alerta({
     required this.id,
