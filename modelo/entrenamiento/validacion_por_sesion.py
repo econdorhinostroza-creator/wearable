@@ -138,8 +138,8 @@ def main():
     lineas = [
         "# Validación por sesión (modelo v1)", "",
         "Cada pliegue deja fuera una sesión completa. Las falsas alarmas se miden sobre todas "
-        "las ventanas normales de esa sesión. Las horas asumen ventanas de 10 s sin solape.", "",
-        "| Variante | Pliegue | Evento | Ictales detectadas | Falsas alarmas | Horas aprox. | Falsas por hora aprox. |",
+        "las ventanas normales de esa sesión. Las falsas por hora suponen que el detector evalúa una ventana cada 10 s (proporción de ventanas normales marcadas × 360; el doble si evalúa cada 5 s). Las ventanas normales de la base están muestreadas una por minuto, así que las horas no son horas continuas de registro.", "",
+        "| Variante | Pliegue | Evento | Ictales detectadas | Falsas alarmas | Horas equivalentes | Falsas por hora aprox. |",
         "|---|---|---|---|---|---|---|",
     ]
     for f in filas:
