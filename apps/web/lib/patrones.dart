@@ -1,10 +1,14 @@
 import 'package:wearable_core/wearable_core.dart';
 
 /// Las crisis marcadas como falso positivo no cuentan para los patrones.
-bool cuentaParaPatrones(Crisis c) => c.revision != EstadoRevision.falsoPositivo;
+bool cuentaParaPatrones(Crisis c) =>
+    c.origen == Origen.real && c.revision != EstadoRevision.falsoPositivo;
 
 /// Si el epileptólogo corrigió el inicio, se usa el corregido.
 DateTime inicioEfectivo(Crisis c) => c.inicioCorregido ?? c.inicio;
+
+/// Utiliza el fin corregido cuando existe.
+DateTime? finEfectivo(Crisis c) => c.finCorregido ?? c.fin;
 
 /// Cuenta de crisis por día de la semana (0 = lunes ... 6 = domingo) y hora (0 a 23),
 /// en hora de Lima.
@@ -42,8 +46,14 @@ List<MesConteo> crisisPorMes(
   }
   final lista = <MesConteo>[];
   for (var i = meses - 1; i >= 0; i--) {
-    final f = DateTime.utc(hoy.year, hoy.month - i, 1); // Dart normaliza los meses
-    lista.add(MesConteo(f.year, f.month, cuentas[f.year * 12 + (f.month - 1)] ?? 0));
+    final f = DateTime.utc(
+      hoy.year,
+      hoy.month - i,
+      1,
+    ); // Dart normaliza los meses
+    lista.add(
+      MesConteo(f.year, f.month, cuentas[f.year * 12 + (f.month - 1)] ?? 0),
+    );
   }
   return lista;
 }
@@ -51,6 +61,7 @@ List<MesConteo> crisisPorMes(
 /// Duración de la crisis: mm:ss, h:mm:ss si pasa de una hora, o "en curso".
 String duracionTexto(DateTime inicio, DateTime? fin) {
   if (fin == null) return 'en curso';
+  if (fin.isBefore(inicio)) return 'Intervalo invalido';
   final s = fin.difference(inicio).inSeconds;
   String dos(int n) => n.toString().padLeft(2, '0');
   if (s >= 3600) return '${s ~/ 3600}:${dos((s % 3600) ~/ 60)}:${dos(s % 60)}';
@@ -58,7 +69,15 @@ String duracionTexto(DateTime inicio, DateTime? fin) {
 }
 
 String textoRevision(EstadoRevision r) => switch (r) {
-      EstadoRevision.sinRevisar => 'Sin revisar',
-      EstadoRevision.confirmada => 'Confirmada',
-      EstadoRevision.falsoPositivo => 'Falso positivo',
-    };
+  EstadoRevision.sinRevisar => 'Sin revisar',
+  EstadoRevision.confirmada => 'Confirmada',
+  EstadoRevision.falsoPositivo => 'Falso positivo',
+};
+
+String textoRevisionRegistro(Crisis c, {required bool falsaAlarmaPaciente}) {
+  final revision = textoRevision(c.revision);
+
+  return falsaAlarmaPaciente
+      ? '$revision - Falsa alarma indicada por el paciente'
+      : revision;
+}

@@ -16,11 +16,13 @@ class RegistroEpileptologo extends StatefulWidget {
 
 class _RegistroEpileptologoState extends State<RegistroEpileptologo> {
   late final RegistroDatos _datos;
-  List<PacienteOpcion> _pacientes = const [];
+  List<Paciente> _pacientes = const [];
   String? _pacienteId;
   List<Crisis> _crisis = const [];
+  Set<String> _falsasAlarmas = const {};
   bool _cargando = true;
   String? _error;
+  int _generacionCarga = 0;
 
   @override
   void initState() {
@@ -30,16 +32,31 @@ class _RegistroEpileptologoState extends State<RegistroEpileptologo> {
   }
 
   Future<void> _cargarPacientes() async {
+    final generacion = ++_generacionCarga;
+
+    setState(() {
+      _cargando = true;
+      _error = null;
+      _pacientes = const [];
+      _pacienteId = null;
+      _crisis = const [];
+      _falsasAlarmas = const {};
+    });
+
     try {
       final pacientes = await _datos.pacientes();
-      if (!mounted) return;
+
+      if (!mounted || generacion != _generacionCarga) return;
+
       setState(() {
         _pacientes = pacientes;
         _pacienteId = pacientes.isEmpty ? null : pacientes.first.id;
       });
+
       await _cargarCrisis();
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generacion != _generacionCarga) return;
+
       setState(() {
         _cargando = false;
         _error = 'No se pudieron cargar los pacientes.';
@@ -49,30 +66,56 @@ class _RegistroEpileptologoState extends State<RegistroEpileptologo> {
 
   Future<void> _cargarCrisis() async {
     final id = _pacienteId;
-    if (id == null) {
-      setState(() => _cargando = false);
-      return;
-    }
-    setState(() => _cargando = true);
+    final generacion = ++_generacionCarga;
+
+    setState(() {
+      _crisis = const [];
+      _falsasAlarmas = const {};
+      _error = null;
+      _cargando = id != null;
+    });
+
+    if (id == null) return;
+
+    bool vigente() =>
+        mounted &&
+        respuestaRegistroVigente(generacion, _generacionCarga, id, _pacienteId);
+
     try {
       final crisis = await _datos.crisis(id);
-      if (!mounted) return;
+
+      if (!vigente()) return;
+
+      if (crisis.any((c) => c.pacienteId != id)) {
+        throw StateError('Respuesta de un paciente diferente.');
+      }
+
+      final falsasAlarmas = await _datos.falsasAlarmas(crisis);
+
+      if (!vigente()) return;
+
       setState(() {
         _crisis = crisis;
+        _falsasAlarmas = falsasAlarmas;
         _cargando = false;
         _error = null;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!vigente()) return;
+
       setState(() {
+        _crisis = const [];
+        _falsasAlarmas = const {};
         _cargando = false;
-        _error = 'No se pudieron cargar las crisis.';
+        _error = 'No se pudieron cargar las crisis y alertas.';
       });
     }
   }
 
   Widget _tablaCrisis() {
-    if (_crisis.isEmpty) return const Text('Este paciente todavía no tiene crisis registradas.');
+    if (_crisis.isEmpty) {
+      return const Text('Este paciente no tiene crisis registradas.');
+    }
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: DataTable(
@@ -85,13 +128,24 @@ class _RegistroEpileptologoState extends State<RegistroEpileptologo> {
         ],
         rows: [
           for (final c in _crisis.take(50))
-            DataRow(cells: [
-              DataCell(Text(fechaHoraCorta(utcALima(inicioEfectivo(c))))),
-              DataCell(Text(duracionTexto(c.inicio, c.fin))),
-              DataCell(Text(c.confianza == null ? '—' : '${c.confianza} %')),
-              DataCell(Text(c.origen.valor)),
-              DataCell(Text(textoRevision(c.revision))),
-            ]),
+            DataRow(
+              cells: [
+                DataCell(Text(fechaHoraCompleta(utcALima(inicioEfectivo(c))))),
+                DataCell(
+                  Text(duracionTexto(inicioEfectivo(c), finEfectivo(c))),
+                ),
+                DataCell(Text(c.confianza == null ? '—' : '${c.confianza} %')),
+                DataCell(Text(c.origen.valor)),
+                DataCell(
+                  Text(
+                    textoRevisionRegistro(
+                      c,
+                      falsaAlarmaPaciente: _falsasAlarmas.contains(c.id),
+                    ),
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
     );
@@ -100,23 +154,37 @@ class _RegistroEpileptologoState extends State<RegistroEpileptologo> {
   @override
   Widget build(BuildContext context) {
     final titulo = Theme.of(context).textTheme.titleLarge;
-    final paraPatrones = _crisis.where(cuentaParaPatrones).map(inicioEfectivo).toList();
+    final paraPatrones = _crisis
+        .where(cuentaParaPatrones)
+        .map(inicioEfectivo)
+        .toList();
     return Scaffold(
       appBar: AppBar(
         title: const Text('Registro y patrones'),
         actions: [
           Center(child: Text(sesion.perfil?.nombre ?? '')),
-          TextButton(onPressed: sesion.cerrarSesion, child: const Text('Salir')),
+          TextButton(
+            onPressed: sesion.cerrarSesion,
+            child: const Text('Salir'),
+          ),
         ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          if (_error != null) ...[
+            Text(
+              _error!,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.error,
+                fontWeight: FontWeight.bold,
+              ),
             ),
+            TextButton(
+              onPressed: _pacienteId == null ? _cargarPacientes : _cargarCrisis,
+              child: const Text('Reintentar'),
+            ),
+          ],
           if (_pacientes.isNotEmpty)
             Row(
               children: [
@@ -129,8 +197,16 @@ class _RegistroEpileptologoState extends State<RegistroEpileptologo> {
                       DropdownMenuItem(value: p.id, child: Text(p.codigo)),
                   ],
                   onChanged: (v) {
-                    if (v == null) return;
-                    setState(() => _pacienteId = v);
+                    if (v == null || v == _pacienteId) return;
+
+                    setState(() {
+                      _pacienteId = v;
+                      _crisis = const [];
+                      _falsasAlarmas = const {};
+                      _error = null;
+                      _cargando = true;
+                    });
+
                     _cargarCrisis();
                   },
                 ),
@@ -141,21 +217,32 @@ class _RegistroEpileptologoState extends State<RegistroEpileptologo> {
               padding: EdgeInsets.all(24),
               child: Center(child: CircularProgressIndicator()),
             )
+          else if (_error != null)
+            const SizedBox.shrink()
+          else if (_pacientes.isEmpty)
+            const Text('No tienes pacientes asignados.')
+          else if (_crisis.isEmpty)
+            const Text('Este paciente no tiene crisis registradas.')
           else ...[
             const SizedBox(height: 16),
             Text('Registro de crisis (las 50 más recientes)', style: titulo),
             const SizedBox(height: 8),
             _tablaCrisis(),
             const SizedBox(height: 24),
-            Text('Cuándo ocurren: día de la semana y hora (Lima)', style: titulo),
+            Text(
+              'Cuándo ocurren: día de la semana y hora (Lima)',
+              style: titulo,
+            ),
             const SizedBox(height: 4),
-            const Text('No cuenta lo marcado como falso positivo.'),
+            const Text('Solo crisis reales; se excluyen los falsos positivos.'),
             const SizedBox(height: 8),
             _MapaCalor(mapaCalor(paraPatrones)),
             const SizedBox(height: 24),
             Text('Crisis por mes (últimos 12 meses)', style: titulo),
             const SizedBox(height: 8),
-            _BarrasPorMes(crisisPorMes(paraPatrones, ahora: DateTime.now().toUtc())),
+            _BarrasPorMes(
+              crisisPorMes(paraPatrones, ahora: DateTime.now().toUtc()),
+            ),
           ],
         ],
       ),
@@ -189,7 +276,9 @@ class _MapaCalor extends StatelessWidget {
               for (var h = 0; h < 24; h++)
                 SizedBox(
                   width: 24,
-                  child: Center(child: Text('$h', style: const TextStyle(fontSize: 10))),
+                  child: Center(
+                    child: Text('$h', style: const TextStyle(fontSize: 10)),
+                  ),
                 ),
             ],
           ),
@@ -206,7 +295,11 @@ class _MapaCalor extends StatelessWidget {
                       margin: const EdgeInsets.all(1),
                       color: mapa[d][h] == 0
                           ? Colors.grey.shade200
-                          : Color.lerp(Colors.red.shade100, Colors.red.shade900, mapa[d][h] / maximo),
+                          : Color.lerp(
+                              Colors.red.shade100,
+                              Colors.red.shade900,
+                              mapa[d][h] / maximo,
+                            ),
                     ),
                   ),
               ],
@@ -242,9 +335,15 @@ class _BarrasPorMes extends StatelessWidget {
                 children: [
                   Text('${m.cantidad}'),
                   const SizedBox(height: 2),
-                  Container(height: 4 + 100 * m.cantidad / maximo, color: Colors.indigo),
+                  Container(
+                    height: 4 + 100 * m.cantidad / maximo,
+                    color: Colors.indigo,
+                  ),
                   const SizedBox(height: 4),
-                  Text(m.etiqueta.substring(2), style: const TextStyle(fontSize: 10)),
+                  Text(
+                    m.etiqueta.substring(2),
+                    style: const TextStyle(fontSize: 10),
+                  ),
                 ],
               ),
             ),
