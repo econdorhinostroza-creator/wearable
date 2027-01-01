@@ -70,10 +70,16 @@ class _VistaCrisisState extends State<VistaCrisis> {
     final c = widget.crisis;
     _datos = VistaCrisisDatos(Supabase.instance.client);
     _notaCtrl = TextEditingController(text: c.nota ?? '');
-    _inicioSeg = (c.inicioCorregido ?? c.inicio).difference(c.inicio).inMilliseconds / 1000.0;
-    _finOrigSeg = c.fin == null ? null : c.fin!.difference(c.inicio).inMilliseconds / 1000.0;
+    _inicioSeg =
+        (c.inicioCorregido ?? c.inicio).difference(c.inicio).inMilliseconds /
+        1000.0;
+    _finOrigSeg = c.fin == null
+        ? null
+        : c.fin!.difference(c.inicio).inMilliseconds / 1000.0;
     final finRef = c.finCorregido ?? c.fin;
-    _finSeg = finRef == null ? null : finRef.difference(c.inicio).inMilliseconds / 1000.0;
+    _finSeg = finRef == null
+        ? null
+        : finRef.difference(c.inicio).inMilliseconds / 1000.0;
     _inicioMod = c.inicioCorregido != null;
     _finMod = c.finCorregido != null;
     _cargarSenal();
@@ -85,120 +91,166 @@ class _VistaCrisisState extends State<VistaCrisis> {
     super.dispose();
   }
 
-  DateTime _aUtc(double seg) =>
-      widget.crisis.inicio.toUtc().add(Duration(milliseconds: (seg * 1000).round()));
+  DateTime _aUtc(double seg) => widget.crisis.inicio.toUtc().add(
+    Duration(milliseconds: (seg * 1000).round()),
+  );
 
   Future<void> _cargarSenal() async {
-    final id = widget.crisis.id;
-    if (id == null) {
-      setState(() {
-        _cargando = false;
-        _errorSenal = 'Esta crisis no tiene identificador.';
-      });
-      return;
-    }
+    setState(() {
+      _cargando = true;
+      _errorSenal = null;
+      _senal = null;
+    });
+
     try {
-      final sub = await _datos.cargarSenalReducida(id);
+      final sub = await _datos.cargarSenalReducida(
+        widget.crisis,
+        widget.pacienteCodigo,
+      );
+
       if (!mounted) return;
+
       setState(() {
         _senal = sub;
         _cargando = false;
       });
-    } catch (_) {
+    } on FormatException {
       if (!mounted) return;
+
       setState(() {
         _cargando = false;
-        _errorSenal = 'No se pudo cargar la señal reducida (.sub.json) desde Storage.';
+        _errorSenal = 'El archivo no corresponde a esta crisis o tiene un formato invalido.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() {
+        _cargando = false;
+        _errorSenal = 'No se pudo descargar la senal.';
       });
     }
   }
 
   void _moverInicio(double v) => setState(() {
-        _inicioSeg = v.clamp(ventanaInicioSeg, ventanaFinSeg).roundToDouble();
-        _inicioMod = true;
-        _errorGuardar = null;
-      });
+    _inicioSeg = v.clamp(ventanaInicioSeg, ventanaFinSeg).roundToDouble();
+    _inicioMod = true;
+    _errorGuardar = null;
+  });
 
   void _moverFin(double v) => setState(() {
-        _finSeg = v.clamp(ventanaInicioSeg, ventanaFinSeg).roundToDouble();
-        _finMod = true;
-        _errorGuardar = null;
-      });
+    _finSeg = v.clamp(ventanaInicioSeg, ventanaFinSeg).roundToDouble();
+    _finMod = true;
+    _errorGuardar = null;
+  });
 
   Future<void> _guardar(EstadoRevision revision) async {
-    final crisisId = widget.crisis.id;
+    if (_guardando || _cargando || _errorSenal != null) return;
+
     final revisadaPor = sesion.perfil?.id;
-    if (crisisId == null || revisadaPor == null) {
-      setState(() => _errorGuardar = 'Falta el id de la crisis o la sesión del usuario.');
+
+    if (widget.crisis.id == null || revisadaPor == null) {
+      setState(() => _errorGuardar = 'Falta la crisis o la sesion.');
       return;
     }
-    if (_finSeg != null && _finSeg! <= _inicioSeg) {
+
+    if (widget.crisis.fin == null) {
+      setState(() => _errorGuardar = 'Espera a que se cierre la crisis.');
+      return;
+    }
+
+    if (_finSeg == null || _finSeg! <= _inicioSeg) {
       setState(() => _errorGuardar = 'El fin debe ser posterior al inicio.');
       return;
     }
+
     setState(() {
       _guardando = true;
       _errorGuardar = null;
     });
+
     try {
       final actualizada = await _datos.guardarRevision(
-        crisisId: crisisId,
+        crisisOriginal: widget.crisis,
         revision: revision,
         revisadaPor: revisadaPor,
         inicioCorregido: _inicioMod ? _aUtc(_inicioSeg) : null,
         finCorregido: (_finMod && _finSeg != null) ? _aUtc(_finSeg!) : null,
         nota: _notaCtrl.text,
       );
+
       if (!mounted) return;
+
       Navigator.of(context).pop(actualizada);
-    } catch (_) {
+    } on ConflictoRevision {
       if (!mounted) return;
+
       setState(() {
         _guardando = false;
-        _errorGuardar = 'No se pudo guardar la revisión. Verifica el permiso crisis_revisar.';
+        _errorGuardar = 'La crisis cambio desde que la abriste. Regresa al registro y vuelve a abrirla.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+
+      setState(() {
+        _guardando = false;
+        _errorGuardar = 'No se pudo guardar la revision.';
       });
     }
   }
 
   Widget _chipFase(String nombre, String texto, Color fondo) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(8)),
-        child: Text('$nombre: $texto', style: const TextStyle(fontSize: 12)),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    decoration: BoxDecoration(
+      color: fondo,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Text('$nombre: $texto', style: const TextStyle(fontSize: 12)),
+  );
 
   Widget _controlMarca({
     required String etiqueta,
     required double valor,
     required Color color,
     required ValueChanged<double> onChanged,
-  }) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Wrap(
+        spacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Wrap(
-            spacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                '$etiqueta: ${_fmtSeg(valor)} (${horaCorta(utcALima(_aUtc(valor)))})',
-                style: TextStyle(fontWeight: FontWeight.w600, color: color),
-              ),
-              TextButton(onPressed: () => onChanged(valor - 10), child: const Text('-10 s')),
-              TextButton(onPressed: () => onChanged(valor - 1), child: const Text('-1 s')),
-              TextButton(onPressed: () => onChanged(valor + 1), child: const Text('+1 s')),
-              TextButton(onPressed: () => onChanged(valor + 10), child: const Text('+10 s')),
-            ],
+          Text(
+            '$etiqueta: ${_fmtSeg(valor)} (${horaCorta(utcALima(_aUtc(valor)))})',
+            style: TextStyle(fontWeight: FontWeight.w600, color: color),
           ),
-          Slider(
-            min: ventanaInicioSeg,
-            max: ventanaFinSeg,
-            divisions: (ventanaFinSeg - ventanaInicioSeg).round(),
-            value: valor.clamp(ventanaInicioSeg, ventanaFinSeg),
-            activeColor: color,
-            onChanged: onChanged,
+          TextButton(
+            onPressed: () => onChanged(valor - 10),
+            child: const Text('-10 s'),
+          ),
+          TextButton(
+            onPressed: () => onChanged(valor - 1),
+            child: const Text('-1 s'),
+          ),
+          TextButton(
+            onPressed: () => onChanged(valor + 1),
+            child: const Text('+1 s'),
+          ),
+          TextButton(
+            onPressed: () => onChanged(valor + 10),
+            child: const Text('+10 s'),
           ),
         ],
-      );
+      ),
+      Slider(
+        min: ventanaInicioSeg,
+        max: ventanaFinSeg,
+        divisions: (ventanaFinSeg - ventanaInicioSeg).round(),
+        value: valor.clamp(ventanaInicioSeg, ventanaFinSeg),
+        activeColor: color,
+        onChanged: onChanged,
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -230,8 +282,16 @@ class _VistaCrisisState extends State<VistaCrisis> {
             children: [
               Chip(label: Text('Revisión: ${textoRevision(c.revision)}')),
               Chip(label: Text('Origen: ${c.origen.valor}')),
-              Chip(label: Text('Confianza: ${c.confianza == null ? '—' : '${c.confianza} %'}')),
-              Chip(label: Text('Duración detectada: ${duracionTexto(c.inicio, c.fin)}')),
+              Chip(
+                label: Text(
+                  'Confianza: ${c.confianza == null ? '—' : '${c.confianza} %'}',
+                ),
+              ),
+              Chip(
+                label: Text(
+                  'Duración detectada: ${duracionTexto(c.inicio, c.fin)}',
+                ),
+              ),
               if (_senal != null && _senal!.idEvento.isNotEmpty)
                 Chip(label: Text('Evento: ${_senal!.idEvento}')),
             ],
@@ -241,20 +301,39 @@ class _VistaCrisisState extends State<VistaCrisis> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              _chipFase('Pre-ictal', _fmtDur(fases.preIctal.duracionSeg), _colPre),
+              _chipFase(
+                'Pre-ictal',
+                _fmtDur(fases.preIctal.duracionSeg),
+                _colPre,
+              ),
               _chipFase(
                 'Ictal',
-                fases.ictal == null ? 'En curso' : _fmtDur(fases.ictal!.duracionSeg),
+                fases.ictal == null
+                    ? 'En curso'
+                    : _fmtDur(duracionIctalReal(_inicioSeg, _finSeg!)),
                 _colIct,
               ),
               _chipFase(
                 'Post-ictal',
-                fases.postIctal == null ? '—' : _fmtDur(fases.postIctal!.duracionSeg),
+                fases.postIctal == null
+                    ? '—'
+                    : _fmtDur(fases.postIctal!.duracionSeg),
                 _colPost,
               ),
             ],
           ),
           const SizedBox(height: 12),
+          if (_inicioSeg < ventanaInicioSeg ||
+              _inicioSeg > ventanaFinSeg ||
+              (_finSeg != null &&
+                  (_finSeg! > ventanaFinSeg || _finSeg! < ventanaInicioSeg)))
+            const Text(
+              'Parte de la crisis queda fuera del grafico. La duracion mostrada es completa.',
+            ),
+          if (c.fin == null)
+            const Text(
+              'La crisis sigue abierta. La revision se habilitara cuando termine.',
+            ),
           if (_cargando)
             const Padding(
               padding: EdgeInsets.all(24),
@@ -266,10 +345,18 @@ class _VistaCrisisState extends State<VistaCrisis> {
                 color: const Color(0xFFFFF8E1),
                 child: Padding(
                   padding: const EdgeInsets.all(12),
-                  child: Text(
-                    _errorSenal ??
-                        'Esta crisis todavía no tiene archivo .sub.json en el bucket "senales". '
-                            'Igual puedes ajustar las marcas y guardar la revisión.',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _errorSenal ??
+                            'La señal de esta crisis aún no está disponible',
+                      ),
+                      TextButton(
+                        onPressed: _cargarSenal,
+                        child: const Text('Reintentar'),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -313,17 +400,22 @@ class _VistaCrisisState extends State<VistaCrisis> {
                 children: [
                   Row(
                     children: [
-                      Expanded(child: Text('Marcas y revisión', style: tema.textTheme.titleMedium)),
+                      Expanded(
+                        child: Text(
+                          'Marcas y revisión',
+                          style: tema.textTheme.titleMedium,
+                        ),
+                      ),
                       TextButton(
                         onPressed: _guardando
                             ? null
                             : () => setState(() {
-                                  _inicioSeg = 0;
-                                  _finSeg = _finOrigSeg;
-                                  _inicioMod = false;
-                                  _finMod = false;
-                                  _errorGuardar = null;
-                                }),
+                                _inicioSeg = 0;
+                                _finSeg = _finOrigSeg;
+                                _inicioMod = false;
+                                _finMod = false;
+                                _errorGuardar = null;
+                              }),
                         child: const Text('Restablecer'),
                       ),
                     ],
@@ -359,7 +451,10 @@ class _VistaCrisisState extends State<VistaCrisis> {
                   if (_errorGuardar != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: Text(_errorGuardar!, style: TextStyle(color: tema.colorScheme.error)),
+                      child: Text(
+                        _errorGuardar!,
+                        style: TextStyle(color: tema.colorScheme.error),
+                      ),
                     ),
                   const SizedBox(height: 12),
                   Wrap(
@@ -367,15 +462,31 @@ class _VistaCrisisState extends State<VistaCrisis> {
                     runSpacing: 8,
                     children: [
                       FilledButton(
-                        onPressed: _guardando ? null : () => _guardar(EstadoRevision.confirmada),
+                        onPressed:
+                            (_guardando ||
+                                _cargando ||
+                                _errorSenal != null ||
+                                c.fin == null)
+                            ? null
+                            : () => _guardar(EstadoRevision.confirmada),
                         child: const Text('Confirmar'),
                       ),
                       OutlinedButton(
-                        onPressed: _guardando ? null : () => _guardar(EstadoRevision.falsoPositivo),
+                        onPressed:
+                            (_guardando ||
+                                _cargando ||
+                                _errorSenal != null ||
+                                c.fin == null)
+                            ? null
+                            : () => _guardar(EstadoRevision.falsoPositivo),
                         child: const Text('Falso positivo'),
                       ),
                       if (_guardando)
-                        const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+                        const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
                     ],
                   ),
                 ],
@@ -419,7 +530,10 @@ class GraficoSenal extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(titulo, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+          Text(
+            titulo,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
           SizedBox(
             height: 135,
             width: double.infinity,
@@ -457,9 +571,17 @@ class _PintorSenal extends CustomPainter {
   final double? finSeg;
   final Color color;
 
-  void _texto(Canvas canvas, String s, Offset pos, {Color col = const Color(0xFF616161)}) {
+  void _texto(
+    Canvas canvas,
+    String s,
+    Offset pos, {
+    Color col = const Color(0xFF616161),
+  }) {
     final tp = TextPainter(
-      text: TextSpan(text: s, style: TextStyle(fontSize: 10, color: col)),
+      text: TextSpan(
+        text: s,
+        style: TextStyle(fontSize: 10, color: col),
+      ),
       textDirection: TextDirection.ltr,
     )..layout();
     tp.paint(canvas, pos);
@@ -467,10 +589,19 @@ class _PintorSenal extends CustomPainter {
 
   void _tramo(Canvas canvas, List<(double, double, double)> pts) {
     if (pts.isEmpty) return;
-    final relleno = Paint()..color = color.withAlpha(85)..style = PaintingStyle.fill;
-    final borde = Paint()..color = color..strokeWidth = 1.0..style = PaintingStyle.stroke;
+    final relleno = Paint()
+      ..color = color.withAlpha(85)
+      ..style = PaintingStyle.fill;
+    final borde = Paint()
+      ..color = color
+      ..strokeWidth = 1.0
+      ..style = PaintingStyle.stroke;
     if (pts.length == 1) {
-      canvas.drawLine(Offset(pts[0].$1, pts[0].$2), Offset(pts[0].$1, pts[0].$3), borde);
+      canvas.drawLine(
+        Offset(pts[0].$1, pts[0].$2),
+        Offset(pts[0].$1, pts[0].$3),
+        borde,
+      );
       return;
     }
     final path = Path()..moveTo(pts.first.$1, pts.first.$3);
@@ -506,23 +637,40 @@ class _PintorSenal extends CustomPainter {
     canvas.clipRect(clip);
 
     canvas.drawRect(
-      Rect.fromLTRB(px(fases.preIctal.desdeSeg), arr, px(fases.preIctal.hastaSeg), arr + alto),
+      Rect.fromLTRB(
+        px(fases.preIctal.desdeSeg),
+        arr,
+        px(fases.preIctal.hastaSeg),
+        arr + alto,
+      ),
       Paint()..color = _colPre,
     );
     if (fases.ictal != null) {
       canvas.drawRect(
-        Rect.fromLTRB(px(fases.ictal!.desdeSeg), arr, px(fases.ictal!.hastaSeg), arr + alto),
+        Rect.fromLTRB(
+          px(fases.ictal!.desdeSeg),
+          arr,
+          px(fases.ictal!.hastaSeg),
+          arr + alto,
+        ),
         Paint()..color = _colIct,
       );
     }
     if (fases.postIctal != null) {
       canvas.drawRect(
-        Rect.fromLTRB(px(fases.postIctal!.desdeSeg), arr, px(fases.postIctal!.hastaSeg), arr + alto),
+        Rect.fromLTRB(
+          px(fases.postIctal!.desdeSeg),
+          arr,
+          px(fases.postIctal!.hastaSeg),
+          arr + alto,
+        ),
         Paint()..color = _colPost,
       );
     }
 
-    final grilla = Paint()..color = const Color(0xFFE0E0E0)..strokeWidth = 0.8;
+    final grilla = Paint()
+      ..color = const Color(0xFFE0E0E0)
+      ..strokeWidth = 0.8;
     for (final y in [arr, arr + alto / 2, arr + alto]) {
       canvas.drawLine(Offset(izq, y), Offset(izq + ancho, y), grilla);
     }
@@ -559,27 +707,37 @@ class _PintorSenal extends CustomPainter {
       _texto(canvas, _numCorto(yMin), Offset(2, arr + alto - 10));
     } else {
       canvas.restore();
-      _texto(canvas, 'Sin datos en este canal', Offset(izq + 12, arr + alto / 2 - 6));
+      _texto(
+        canvas,
+        'Sin datos en este canal',
+        Offset(izq + 12, arr + alto / 2 - 6),
+      );
     }
 
     if (inicioSeg.abs() > 0.001) {
       canvas.drawLine(
         Offset(px(0), arr),
         Offset(px(0), arr + alto),
-        Paint()..color = const Color(0xFF757575)..strokeWidth = 1.0,
+        Paint()
+          ..color = const Color(0xFF757575)
+          ..strokeWidth = 1.0,
       );
     }
     canvas.drawLine(
       Offset(px(inicioSeg.clamp(xMin, xMax)), arr),
       Offset(px(inicioSeg.clamp(xMin, xMax)), arr + alto),
-      Paint()..color = _colIni..strokeWidth = 2.0,
+      Paint()
+        ..color = _colIni
+        ..strokeWidth = 2.0,
     );
     if (finSeg != null) {
       final xf = px(finSeg!.clamp(xMin, xMax));
       canvas.drawLine(
         Offset(xf, arr),
         Offset(xf, arr + alto),
-        Paint()..color = _colFin..strokeWidth = 2.0,
+        Paint()
+          ..color = _colFin
+          ..strokeWidth = 2.0,
       );
     }
     for (var s = -120; s <= 900; s += 120) {

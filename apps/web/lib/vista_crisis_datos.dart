@@ -110,9 +110,8 @@ class SenalSub {
 
   /// Tiempo relativo al inicio detectado de la crisis, en segundos.
   List<double?> get tiemposRelativosSeg => [
-        for (final t in tMs)
-          t == null ? null : (t - tMsInicioCrisis) / 1000.0,
-      ];
+    for (final t in tMs) t == null ? null : (t - tMsInicioCrisis) / 1000.0,
+  ];
 
   CanalMinMax canal(String nombre) => canales[nombre] ?? CanalMinMax.vacio;
 
@@ -126,7 +125,9 @@ class SenalSub {
     final tDesde = json['t_desde_ms'];
     final tHasta = json['t_hasta_ms'];
     if (tMsInicio is! num || tDesde is! num || tHasta is! num) {
-      throw const FormatException('Faltan marcas de tiempo en el archivo .sub.json.');
+      throw const FormatException(
+        'Faltan marcas de tiempo en el archivo .sub.json.',
+      );
     }
 
     final unidades = <String, String>{};
@@ -217,7 +218,7 @@ FasesCrisis calcularFases({
 Map<String, dynamic> construirPayloadRevision({
   required EstadoRevision revision,
   required String revisadaPor,
-  required DateTime revisadaEn,
+  DateTime? revisadaEn,
   DateTime? inicioCorregido,
   DateTime? finCorregido,
   String? nota,
@@ -233,7 +234,7 @@ Map<String, dynamic> construirPayloadRevision({
     'inicio_corregido': inicioCorregido?.toUtc().toIso8601String(),
     'fin_corregido': finCorregido?.toUtc().toIso8601String(),
     'revisada_por': revisadaPor,
-    'revisada_en': revisadaEn.toUtc().toIso8601String(),
+    'revisada_en': revisadaEn?.toUtc().toIso8601String() ?? 'now',
     'nota': (notaLimpia == null || notaLimpia.isEmpty) ? null : notaLimpia,
   };
 }
@@ -246,12 +247,24 @@ class VistaCrisisDatos {
 
   /// Busca la fila `submuestreada = true` en `senales` y descarga el `.sub.json`.
   /// Devuelve `null` si la crisis aún no tiene archivo reducido registrado.
-  Future<SenalSub?> cargarSenalReducida(String crisisId) async {
+  Future<SenalSub?> cargarSenalReducida(
+    Crisis crisis,
+    String pacienteCodigo,
+  ) async {
+    final crisisId = crisis.id;
+
+    if (crisisId == null) {
+      throw const FormatException('Crisis sin identificador.');
+    }
     final filas = await _cliente
         .from('senales')
-        .select('ruta_storage, submuestreada, t_desde_ms, t_hasta_ms, frecuencia_hz')
+        .select(
+          'ruta_storage, submuestreada, t_desde_ms, t_hasta_ms, frecuencia_hz',
+        )
         .eq('crisis_id', crisisId)
         .eq('submuestreada', true)
+        .order('t_desde_ms', ascending: true)
+        .order('ruta_storage', ascending: true)
         .limit(1);
     if (filas.isEmpty) return null;
 
@@ -259,31 +272,116 @@ class VistaCrisisDatos {
     final objeto = objetoDesdeRutaStorage(ruta);
     final bytes = await _cliente.storage.from('senales').download(objeto);
     final mapa = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-    return SenalSub.fromJson(mapa);
+    final sub = SenalSub.fromJson(mapa);
+    validarSenalDeCrisis(sub, crisis, pacienteCodigo);
+    return sub;
   }
 
   Future<Crisis> guardarRevision({
-    required String crisisId,
+    required Crisis crisisOriginal,
     required EstadoRevision revision,
     required String revisadaPor,
     DateTime? inicioCorregido,
     DateTime? finCorregido,
     String? nota,
   }) async {
+    validarCrisisCerrada(crisisOriginal);
+
+    final crisisId = crisisOriginal.id;
+
+    if (crisisId == null) {
+      throw StateError('Crisis sin identificador.');
+    }
+
+    final inicio = inicioCorregido ?? crisisOriginal.inicio;
+    final fin = finCorregido ?? crisisOriginal.fin!;
+
+    if (!fin.isAfter(inicio)) {
+      throw ArgumentError('El fin debe ser posterior al inicio.');
+    }
+
+    final actual = await _cliente
+        .from('crisis')
+        .select('revision, revisada_por, revisada_en')
+        .eq('id', crisisId)
+        .eq('paciente_id', crisisOriginal.pacienteId)
+        .maybeSingle();
+
+    if (actual == null || !revisionCoincide(crisisOriginal, actual)) {
+      throw const ConflictoRevision();
+    }
+
     final payload = construirPayloadRevision(
       revision: revision,
       revisadaPor: revisadaPor,
-      revisadaEn: DateTime.now().toUtc(),
       inicioCorregido: inicioCorregido,
       finCorregido: finCorregido,
       nota: nota,
     );
-    final fila = await _cliente
+
+    var consulta = _cliente
         .from('crisis')
         .update(payload)
         .eq('id', crisisId)
-        .select()
-        .single();
+        .eq('paciente_id', crisisOriginal.pacienteId)
+        .eq('revision', crisisOriginal.revision.valor)
+        .not('fin', 'is', null);
+
+    final marca = actual['revisada_en'] as String?;
+
+    consulta = marca == null
+        ? consulta.isFilter('revisada_en', null)
+        : consulta.eq('revisada_en', marca);
+
+    final fila = await consulta.select().maybeSingle();
+
+    if (fila == null) {
+      throw const ConflictoRevision();
+    }
+
     return Crisis.fromJson(fila);
   }
+}
+
+/// Impide graficar archivos asociados a otro paciente o crisis.
+void validarSenalDeCrisis(SenalSub sub, Crisis crisis, String pacienteCodigo) {
+  if (pacienteCodigo.isEmpty || sub.paciente != pacienteCodigo) {
+    throw const FormatException('La senal pertenece a otro paciente.');
+  }
+
+  if (sub.tMsInicioCrisis != crisis.tMsInicio) {
+    throw const FormatException(
+      'El inicio de la senal no corresponde a la crisis.',
+    );
+  }
+}
+
+double duracionIctalReal(double inicio, double fin) =>
+    math.max(0.0, fin - inicio);
+
+void validarCrisisCerrada(Crisis crisis) {
+  if (crisis.fin == null) {
+    throw StateError('La crisis todavia esta abierta.');
+  }
+}
+
+class ConflictoRevision implements Exception {
+  const ConflictoRevision();
+}
+
+bool revisionCoincide(Crisis original, Map<String, dynamic> fila) {
+  if (fila['revision'] != original.revision.valor ||
+      fila['revisada_por'] != original.revisadaPor) {
+    return false;
+  }
+
+  final marca = fila['revisada_en'];
+
+  if (marca == null) return original.revisadaEn == null;
+
+  if (marca is! String) return false;
+
+  final fecha = DateTime.tryParse(marca);
+
+  return fecha != null && original.revisadaEn?.isAtSameMomentAs(fecha) == true;
 }
