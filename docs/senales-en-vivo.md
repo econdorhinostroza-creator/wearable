@@ -1,6 +1,6 @@
-# Señal en vivo (Realtime broadcast)
+# Señal en vivo (Realtime: broadcast y presence)
 
-Responsable del backend: Elizabeth. Consumen: Ariana (la app publica) y Joseph (la web recibe, J4.2).
+Responsable del backend: Elizabeth. Consumen: Ariana (la app publica) y Joseph (la web mira, J4.2).
 
 La app del paciente publica lo que le llega de la pulsera y la web del enfermero o del epileptólogo lo
 dibuja en vivo. Es efímero: Realtime no guarda los mensajes ni los reenvía si alguien se desconecta. La
@@ -10,40 +10,82 @@ señal completa de la ventana sigue yendo a Storage al terminar (docs/senales-st
 
 - Canal: **`senales:<código del paciente>`**, por ejemplo `senales:P-007`. Tiene que ser un canal
   **privado** (`private: true`): solo en canales privados se aplican las políticas de abajo.
-- **Recibir:** el paciente, su enfermero, su epileptólogo y el admin. El segundo contacto no (es la misma regla
-  que para descargar la señal de Storage).
-- **Enviar:** solo el paciente, y solo a su propio canal. Nadie más puede publicar en él.
-- Solo cuenta el tipo `broadcast`. Cualquier otro canal (`avisos:...`) no tiene política y queda negado.
+- Dos tipos de mensaje en ese canal:
+
+| Tipo | Qué es | Quién lo envía | Quién lo recibe |
+|---|---|---|---|
+| `broadcast` | los trozos de señal | solo el paciente, en su propio canal | paciente, enfermero, epileptólogo y admin |
+| `presence` | «alguien está mirando» | enfermero, epileptólogo y admin del paciente | los mismos cuatro (el paciente ve la presencia, pero no la anuncia) |
+
+- El **segundo contacto** no participa en ninguno de los dos (misma regla que la señal cruda en Storage).
+- Cualquier otro canal (`avisos:...`) o tipo no tiene política y queda negado.
 - Las políticas están en la migración `20261229190000_realtime_senales_en_vivo.sql` y se prueban con
-  `backend/supabase/pruebas/prueba_realtime.sql` (18 casos). No afectan a los cambios de crisis y alertas
+  `backend/supabase/pruebas/prueba_realtime.sql` (31 casos). No afectan a los cambios de crisis y alertas
   (`postgres_changes`), que siguen usando la RLS de esas tablas.
 - **Ajuste del proyecto (una vez, en el panel de Supabase):** Realtime → Settings → desactivar
   **«Allow public access»**. Si está activo, alguien con la clave publicable podría usar un canal público con
   el mismo nombre, sin pasar por las políticas.
+- Los permisos se evalúan al conectarse. Si se quita una asignación, esa persona puede seguir recibiendo
+  hasta que venza o se renueve su token (y se vuelva a evaluar la política).
 
-## Cómo usarlo
+## Cómo funciona: transmitir solo si alguien mira
 
-supabase-js (web):
+La pulsera no debería gastar batería ni datos en modo en vivo si nadie lo está viendo. Por eso:
+
+1. **La web** (enfermero, epileptólogo, admin) abre la vista, se suscribe al canal y llama a `track` para
+   anunciar que mira. Al cerrar la vista o la pestaña, `untrack` (o simplemente se desconecta).
+2. **La app del paciente** se suscribe al mismo canal y escucha `presence` con `sync`. Transmite **solo si
+   `presenceState()` no está vacío**. Cuando se vacía, deja de transmitir y le pide a la pulsera que apague el modo en vivo.
+3. Al cambiar de vacío a con espectadores, la app pide a la pulsera el modo en vivo y empieza a publicar.
+
+Reglas para que funcione:
+
+- Registra el oyente de presencia **antes** de `subscribe()`, o el primer `sync` se pierde.
+- **Envía solo cuando el estado sea `SUBSCRIBED`.** Si se manda antes, el mensaje sale por HTTP y no por el WebSocket.
+- Llama siempre a `setAuth()` con la sesión iniciada antes de suscribirte (ver abajo).
+
+## Uso en código
+
+supabase-js (web), quien mira:
 ```js
 await supabase.realtime.setAuth();   // con la sesión iniciada, antes de suscribirse
 const canal = supabase.channel('senales:P-007', { config: { private: true } });
 canal
   .on('broadcast', { event: 'trozo' }, ({ payload }) => { /* dibujar */ })
-  .subscribe((estado, error) => { /* SUBSCRIBED, o error si no tiene permiso */ });
+  .subscribe(async (estado) => {
+    if (estado === 'SUBSCRIBED') await canal.track({ rol: 'enfermero' });
+  });
+// al cerrar la vista:
+await canal.untrack();
+await supabase.removeChannel(canal);
 ```
 
-supabase_flutter (app, el paciente publica):
+supabase_flutter (app), quien transmite:
 ```dart
 final canal = supabase.channel('senales:P-007', opts: const RealtimeChannelConfig(private: true));
-canal.subscribe();
-await canal.sendBroadcastMessage(event: 'trozo', payload: {...});
+canal
+  .onPresenceSync((_) {
+    final hayQuienMira = canal.presenceState().isNotEmpty;
+    // true: pedir el modo en vivo a la pulsera y transmitir; false: dejar de transmitir y apagar el modo en vivo
+  })
+  .subscribe((estado, error) {
+    if (estado == RealtimeSubscribeStatus.subscribed) { /* ya se puede enviar */ }
+  });
+await canal.sendBroadcastMessage(event: 'trozo', payload: {...});  // solo con estado subscribed y hayQuienMira
 ```
-La forma exacta de `sendBroadcastMessage` y de `RealtimeChannelConfig` depende de la versión de
-`supabase_flutter`: confirmarla con la versión que usa la app. El paquete C# no soporta canales privados.
+Los nombres exactos de `RealtimeChannelConfig`, `onPresenceSync` y `presenceState()` dependen de la versión de
+`supabase_flutter`: confirmarlos con la versión que usa la app. El paquete C# no soporta canales privados.
 
-## Mensaje (provisional, falta confirmar entre Ariana y Joseph)
+## Mensaje `trozo` (broadcast)
 
-Evento `trozo`, con estos campos (los que dejó Joseph en #28):
-`boot_id`, `t_ms` (reloj de la pulsera), `acc_x_g`, `acc_y_g`, `acc_z_g`, `ppg_ir` y `eda_us`.
-Sin decidir todavía: frecuencia de envío, cuántas muestras lleva cada trozo y qué hace la web si faltan
-trozos. El contrato de unidades y de tiempo es el de `docs/senales-storage.md`.
+Formato `v: 1`, **un trozo por segundo con 50 muestras** (50 Hz, como el `.bin` de Storage). Se confirma en el PR #28.
+
+Campos: `v`, `boot_id`, `t_ms` (reloj de la pulsera de la primera muestra del trozo), `acc_x_g`, `acc_y_g`,
+`acc_z_g`, `ppg_ir` y `eda_us`; cada señal es una lista de 50 valores. El contrato de unidades y de tiempo
+es el de `docs/senales-storage.md`.
+
+**Cortes de línea por pérdida de muestras** (regla de la web, a confirmar con Joseph): el gráfico corta la línea, y no
+interpola, cuando `boot_id` cambia o cuando `t_ms` del trozo no es el `t_ms` anterior más 1000 ms. Una pérdida
+corta de trozos en vivo es normal (el canal no reenvía); la señal completa está en Storage.
+
+Sin decidir todavía: qué hace la web si la conexión se cae y vuelve a SUBSCRIBED (propuesta: empezar un tramo nuevo, con línea cortada).
