@@ -24,19 +24,40 @@ class _PanelEnfermeroState extends State<PanelEnfermero> {
   Timer? _temporizador;
   DatosPanel? _panel;
   String? _error;
+  int _secuenciaCarga = 0;
+  DateTime? _ultimaActualizacion;
+  bool _cargaFallida = false;
+  bool _realtimeConectado = false;
+  bool _saliendo = false;
 
   @override
   void initState() {
     super.initState();
     _datos = PanelDatos(Supabase.instance.client, sesion.perfil!.id);
     _recargar();
-    _canal = _datos.suscribir(_recargar);
+    _canal = _datos.suscribir(
+      _recargar,
+      alEstado: (conectado) {
+        if (!mounted || _saliendo) return;
+
+        setState(() => _realtimeConectado = conectado);
+
+        if (conectado) {
+          _recargar();
+        }
+      },
+    );
     // Refresca cada 30 s para que SIN DATOS aparezca aunque no llegue nada nuevo.
-    _temporizador = Timer.periodic(const Duration(seconds: 30), (_) => _recargar());
+    _temporizador = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _recargar(),
+    );
   }
 
   @override
   void dispose() {
+    _saliendo = true;
+    _secuenciaCarga++;
     _temporizador?.cancel();
     final canal = _canal;
     if (canal != null) Supabase.instance.client.removeChannel(canal);
@@ -44,16 +65,26 @@ class _PanelEnfermeroState extends State<PanelEnfermero> {
   }
 
   Future<void> _recargar() async {
+    final secuencia = ++_secuenciaCarga;
+
     try {
       final panel = await _datos.cargar();
-      if (!mounted) return;
+
+      if (!mounted || secuencia != _secuenciaCarga) return;
+
       setState(() {
         _panel = panel;
+        _ultimaActualizacion = DateTime.now().toUtc();
+        _cargaFallida = false;
         _error = null;
       });
     } catch (_) {
-      if (!mounted) return;
-      setState(() => _error = 'No se pudieron cargar los datos. Reintenta en unos segundos.');
+      if (!mounted || secuencia != _secuenciaCarga) return;
+
+      setState(() {
+        _cargaFallida = true;
+        _error = 'No se pudieron actualizar los datos.';
+      });
     }
   }
 
@@ -71,30 +102,62 @@ class _PanelEnfermeroState extends State<PanelEnfermero> {
   }
 
   String _detalleCrisis(String codigo, Crisis c) {
-    final confianza = c.confianza == null ? '' : ' · confianza ${c.confianza} %';
-    return '$codigo · inicio ${_fechaHora(c.inicio)} (Lima)$confianza';
+    final inicio = c.inicioCorregido ?? c.inicio;
+    final fin = c.finCorregido ?? c.fin;
+
+    final confianza = c.confianza == null
+        ? ''
+        : ' - confianza ${c.confianza} %';
+
+    final antigua =
+        fin == null &&
+        DateTime.now().toUtc().difference(inicio) > const Duration(minutes: 10);
+
+    final aviso = antigua
+        ? ' - Registro abierto hace mas de 10 minutos: verificar cierre.'
+        : '';
+
+    return '$codigo - inicio ${_fechaHora(inicio)} (Lima) - Origen: ${c.origen.valor}$confianza$aviso';
   }
 
   List<Widget> _banners(DatosPanel panel) {
     final conAlerta = panel.alertasPendientes.map((a) => a.crisis.id).toSet();
     final widgets = <Widget>[];
     for (final a in panel.alertasPendientes) {
-      final enCurso = a.crisis.fin == null;
-      widgets.add(_Banner(
-        color: enCurso ? Colors.red.shade700 : Colors.orange.shade800,
-        titulo: enCurso ? 'ALERTA: crisis en curso' : 'Crisis terminada, alerta sin confirmar',
-        detalle: _detalleCrisis(a.codigoPaciente, a.crisis),
-        alVisto: () => _marcarVisto(a),
-      ));
+      final falsaAlarma = a.alerta.falsaAlarmaEn != null;
+      final falsoPositivo = a.crisis.revision == EstadoRevision.falsoPositivo;
+      final enCurso = (a.crisis.finCorregido ?? a.crisis.fin) == null;
+
+      final titulo = falsaAlarma
+          ? 'Alerta cancelada por el paciente'
+          : falsoPositivo
+          ? 'Crisis revisada como falso positivo'
+          : enCurso
+          ? 'ALERTA: crisis en curso'
+          : 'Crisis terminada, alerta sin confirmar';
+
+      widgets.add(
+        _Banner(
+          color: enCurso && !falsaAlarma && !falsoPositivo
+              ? Colors.red.shade700
+              : Colors.orange.shade800,
+          titulo: titulo,
+          detalle:
+              '${_detalleCrisis(a.codigoPaciente, a.crisis)}${falsoPositivo ? " - Falso positivo" : ""}',
+          alVisto: () => _marcarVisto(a),
+        ),
+      );
     }
     for (final p in panel.pacientes) {
       final c = p.crisisActiva;
       if (c != null && !conAlerta.contains(c.id)) {
-        widgets.add(_Banner(
-          color: Colors.red.shade400,
-          titulo: 'Crisis en curso',
-          detalle: _detalleCrisis(p.codigo, c),
-        ));
+        widgets.add(
+          _Banner(
+            color: Colors.red.shade400,
+            titulo: 'Crisis en curso',
+            detalle: _detalleCrisis(p.codigo, c),
+          ),
+        );
       }
     }
     return widgets;
@@ -107,8 +170,11 @@ class _PanelEnfermeroState extends State<PanelEnfermero> {
       EstadoPaciente.sinDatos => Colors.grey.shade600,
     };
     return Chip(
-      label: Text(textoEstado(estado), style: const TextStyle(color: Colors.white)),
-      backgroundColor: color,
+      label: Text(
+        _cargaFallida ? 'SIN ACTUALIZAR' : textoEstado(estado),
+        style: const TextStyle(color: Colors.white),
+      ),
+      backgroundColor: _cargaFallida ? Colors.grey.shade600 : color,
     );
   }
 
@@ -129,14 +195,16 @@ class _PanelEnfermeroState extends State<PanelEnfermero> {
         ],
         rows: [
           for (final p in panel.pacientes)
-            DataRow(cells: [
-              DataCell(Text(p.codigo)),
-              DataCell(_chipEstado(p.estado)),
-              DataCell(Text(p.fcLpm?.toString() ?? '—')),
-              DataCell(Text(p.bateria == null ? '—' : '${p.bateria} %')),
-              DataCell(Text(_fechaHora(p.ultimoDato))),
-              DataCell(Text('${p.crisisHoy}')),
-            ]),
+            DataRow(
+              cells: [
+                DataCell(Text(p.codigo)),
+                DataCell(_chipEstado(p.estado)),
+                DataCell(Text(p.fcLpm?.toString() ?? '—')),
+                DataCell(Text(p.bateria == null ? '—' : '${p.bateria} %')),
+                DataCell(Text(_fechaHora(p.ultimoDato))),
+                DataCell(Text('${p.crisisHoy}')),
+              ],
+            ),
         ],
       ),
     );
@@ -150,12 +218,17 @@ class _PanelEnfermeroState extends State<PanelEnfermero> {
         title: const Text('Panel del enfermero'),
         actions: [
           Center(child: Text(sesion.perfil?.nombre ?? '')),
-          TextButton(onPressed: sesion.cerrarSesion, child: const Text('Salir')),
+          TextButton(
+            onPressed: sesion.cerrarSesion,
+            child: const Text('Salir'),
+          ),
         ],
       ),
       body: panel == null
           ? Center(
-              child: _error == null ? const CircularProgressIndicator() : Text(_error!),
+              child: _error == null
+                  ? const CircularProgressIndicator()
+                  : Text(_error!),
             )
           : ListView(
               padding: const EdgeInsets.all(16),
@@ -163,15 +236,47 @@ class _PanelEnfermeroState extends State<PanelEnfermero> {
                 if (_error != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
-                    child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                if (_ultimaActualizacion != null)
+                  Text(
+                    'Actualizado a las ${horaCorta(utcALima(_ultimaActualizacion!))} (Lima)',
+                  ),
+                if (_cargaFallida)
+                  Text(
+                    'DATOS DESACTUALIZADOS: no representan el estado actual.',
+                    style: TextStyle(
+                      color: Colors.red.shade700,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                if (!_realtimeConectado)
+                  Text(
+                    'Tiempo real no conectado. Actualizacion periodica cada 30 segundos.',
+                    style: TextStyle(
+                      color: Colors.orange.shade900,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ..._banners(panel),
-                Text('Pacientes', style: Theme.of(context).textTheme.titleLarge),
+                Text(
+                  'Pacientes',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
                 const SizedBox(height: 8),
                 _tabla(panel),
                 if (panel.pacientes.isNotEmpty) ...[
                   const SizedBox(height: 20),
-                  Text('Señal en vivo', style: Theme.of(context).textTheme.titleLarge),
+                  Text(
+                    'Señal en vivo',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
@@ -179,17 +284,19 @@ class _PanelEnfermeroState extends State<PanelEnfermero> {
                     children: [
                       for (final p in panel.pacientes)
                         OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => VistaSenalEnVivo(
-                                  codigoPaciente: p.codigo,
-                                ),
-                              ),
-                            );
-                          },
+                          onPressed: _cargaFallida
+                              ? null
+                              : () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => VistaSenalEnVivo(
+                                        codigoPaciente: p.codigo,
+                                      ),
+                                    ),
+                                  );
+                                },
                           icon: const Icon(Icons.show_chart),
-                          label: Text('En vivo · ${p.codigo}'),
+                          label: Text('Ver senal · ${p.codigo}'),
                         ),
                     ],
                   ),
@@ -215,30 +322,41 @@ class _Banner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8)),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(titulo,
-                      style: const TextStyle(
-                          color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-                  const SizedBox(height: 4),
-                  Text(detalle, style: const TextStyle(color: Colors.white)),
-                ],
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                titulo,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
               ),
-            ),
-            if (alVisto != null)
-              FilledButton(
-                onPressed: alVisto,
-                style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: color),
-                child: const Text('Visto'),
-              ),
-          ],
+              const SizedBox(height: 4),
+              Text(detalle, style: const TextStyle(color: Colors.white)),
+            ],
+          ),
         ),
-      );
+        if (alVisto != null)
+          FilledButton(
+            onPressed: alVisto,
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: color,
+            ),
+            child: const Text('Visto'),
+          ),
+      ],
+    ),
+  );
 }

@@ -4,30 +4,32 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'senal_en_vivo_conexion.dart';
 import 'senal_en_vivo_datos.dart';
 
 /// Vista de senal fisiologica en vivo por Realtime broadcast (J4.2).
-/// El nombre del canal y del evento son provisionales hasta confirmar
-/// el payload final con la app movil.
+/// Canal privado `senales:<codigo>`; evento trozo, contrato v1.
 class VistaSenalEnVivo extends StatefulWidget {
   const VistaSenalEnVivo({
     super.key,
     required this.codigoPaciente,
     this.nombrePaciente,
     this.ventanaSegundos = 30,
-    this.eventoBroadcast = 'trozo',
     this.cliente,
     this.conectarAlIniciar = true,
     this.modoDemoInicial = false,
+    this.crearConexion,
+    this.reloj,
   });
 
   final String codigoPaciente;
   final String? nombrePaciente;
   final int ventanaSegundos;
-  final String eventoBroadcast;
   final SupabaseClient? cliente;
   final bool conectarAlIniciar;
   final bool modoDemoInicial;
+  final ConexionSenalEnVivo Function()? crearConexion;
+  final DateTime Function()? reloj;
 
   @override
   State<VistaSenalEnVivo> createState() => _VistaSenalEnVivoState();
@@ -35,14 +37,15 @@ class VistaSenalEnVivo extends StatefulWidget {
 
 class _VistaSenalEnVivoState extends State<VistaSenalEnVivo> {
   late final BufferEnVivo _buffer;
-  SupabaseClient? _clienteActivo;
-  RealtimeChannel? _canal;
+  ConexionSenalEnVivo? _conexion;
+  Future<void> _cierrePendiente = Future<void>.value();
+  int _generacionConexion = 0;
+  EstadoCanalSenal _estadoCanal = EstadoCanalSenal.inactivo;
   Timer? _timerEstado;
   Timer? _timerDemo;
 
   DateTime? _ultimoRecibido;
   EstadoEnVivo _estado = EstadoEnVivo.esperando;
-  String? _errorCanal;
   int _revision = 0;
 
   bool _modoDemo = false;
@@ -51,6 +54,7 @@ class _VistaSenalEnVivoState extends State<VistaSenalEnVivo> {
   int _demoTMs = 0;
 
   String get _nombreCanal => 'senales:${widget.codigoPaciente}';
+  DateTime _ahora() => (widget.reloj?.call() ?? DateTime.now()).toUtc();
 
   @override
   void initState() {
@@ -64,7 +68,7 @@ class _VistaSenalEnVivoState extends State<VistaSenalEnVivo> {
     if (widget.modoDemoInicial) {
       _iniciarDemo(actualizarUi: false);
     } else if (widget.conectarAlIniciar) {
-      _suscribirCanal();
+      unawaited(_suscribirCanal());
     }
   }
 
@@ -72,72 +76,128 @@ class _VistaSenalEnVivoState extends State<VistaSenalEnVivo> {
   void dispose() {
     _timerEstado?.cancel();
     _timerDemo?.cancel();
-    _desuscribirCanal();
+    unawaited(_desuscribirCanal());
     super.dispose();
   }
 
-  void _suscribirCanal() {
-    _desuscribirCanal();
-    try {
-      final cliente = widget.cliente ?? Supabase.instance.client;
-      _clienteActivo = cliente;
-      final canal = cliente.channel(_nombreCanal);
-      canal
-          .onBroadcast(
-            event: widget.eventoBroadcast,
-            callback: _alRecibirBroadcast,
-          )
-          .subscribe();
-      _canal = canal;
-      _errorCanal = null;
-    } catch (e) {
-      _errorCanal = 'No se pudo suscribir al canal $_nombreCanal: $e';
+  @override
+  void didUpdateWidget(covariant VistaSenalEnVivo oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.codigoPaciente != widget.codigoPaciente ||
+        oldWidget.cliente != widget.cliente) {
+      _timerDemo?.cancel();
+      _timerDemo = null;
+      _modoDemo = false;
+      _buffer.limpiar();
+      _ultimoRecibido = null;
+      _estado = EstadoEnVivo.esperando;
+      _estadoCanal = EstadoCanalSenal.inactivo;
+      _revision++;
+      if (widget.conectarAlIniciar) {
+        unawaited(_suscribirCanal());
+      } else {
+        unawaited(_desuscribirCanal());
+      }
     }
   }
 
-  void _desuscribirCanal() {
-    final canal = _canal;
-    final cliente = _clienteActivo;
-    _canal = null;
-    if (canal != null && cliente != null) {
-      unawaited(cliente.removeChannel(canal));
+  Future<void> _suscribirCanal() async {
+    final cierre = _desuscribirCanal();
+    final generacion = _generacionConexion;
+    if (!mounted || _modoDemo) return;
+    setState(() {
+      _estadoCanal = EstadoCanalSenal.conectando;
+      _ultimoRecibido = null;
+      _estado = EstadoEnVivo.esperando;
+    });
+
+    bool vigente() =>
+        mounted && !_modoDemo && generacion == _generacionConexion;
+
+    await cierre;
+    if (!vigente()) return;
+    try {
+      final conexion =
+          widget.crearConexion?.call() ??
+          ConexionSenalSupabase(widget.cliente ?? Supabase.instance.client);
+      _conexion = conexion;
+      await conexion.conectar(
+        codigoPaciente: widget.codigoPaciente,
+        recibir: (payload) {
+          if (vigente() && _estadoCanal == EstadoCanalSenal.conectado) {
+            _alRecibirBroadcast(payload);
+          }
+        },
+        estado: (estado) {
+          if (!vigente()) return;
+          setState(() {
+            _estadoCanal = estado;
+            if (estado != EstadoCanalSenal.conectado) {
+              _ultimoRecibido = null;
+              _estado = EstadoEnVivo.esperando;
+              if (estado == EstadoCanalSenal.sinSesion) {
+                _buffer.limpiar();
+                _revision++;
+              }
+            }
+          });
+        },
+      );
+    } catch (_) {
+      if (vigente()) {
+        setState(() => _estadoCanal = EstadoCanalSenal.error);
+        unawaited(_desuscribirCanal());
+      }
     }
+  }
+
+  Future<void> _desuscribirCanal() {
+    _generacionConexion++;
+    final conexion = _conexion;
+    _conexion = null;
+    if (conexion != null) {
+      _cierrePendiente = _cierrePendiente.then((_) async {
+        try {
+          await conexion.cerrar();
+        } catch (_) {
+          // Los callbacks de la conexion anterior ya estan invalidados.
+        }
+      });
+    }
+    return _cierrePendiente;
   }
 
   void _alRecibirBroadcast(Map<String, dynamic> payload) {
     if (!mounted || _modoDemo) return;
-    final interno = payload['payload'];
-    final datos = interno is Map
-        ? Map<String, dynamic>.from(interno)
-        : payload;
-    _procesarMapa(datos);
-  }
-
-  void _procesarMapa(Map<String, dynamic> datos) {
     try {
+      final interno = payload['payload'];
+      final datos = interno is Map
+          ? Map<String, dynamic>.from(interno)
+          : payload;
+      if (datos['v'] != 1) return;
       final trozo = TrozoEnVivo.desdeJson(datos);
-      final cambio = _buffer.agregar(trozo);
-      if (!mounted) return;
-      final ahora = DateTime.now().toUtc();
+      // Los duplicados, los paquetes antiguos y los invalidos no dan
+      // apariencia de actividad ni prolongan el estado En vivo.
+      if (!_buffer.agregar(trozo)) return;
       setState(() {
-        _ultimoRecibido = ahora;
+        _ultimoRecibido = _ahora();
         _estado = EstadoEnVivo.enVivo;
-        _errorCanal = null;
-        if (cambio) _revision++;
+        _revision++;
       });
-    } on FormatException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _errorCanal = 'Trozo invalido: ${e.message}';
-      });
+    } on FormatException {
+      // Un paquete fuera del contrato no se dibuja.
+    } on TypeError {
+      // Un objeto con claves incompatibles tambien se descarta.
     }
   }
 
   void _actualizarEstado() {
-    if (!mounted) return;
+    if (!mounted || _modoDemo || _estadoCanal != EstadoCanalSenal.conectado) {
+      return;
+    }
     final nuevo = calcularEstadoEnVivo(
       ultimoRecibido: _ultimoRecibido,
-      ahora: DateTime.now().toUtc(),
+      ahora: _ahora(),
     );
     if (nuevo != _estado) {
       setState(() => _estado = nuevo);
@@ -145,10 +205,17 @@ class _VistaSenalEnVivoState extends State<VistaSenalEnVivo> {
   }
 
   void _iniciarDemo({bool actualizarUi = true}) {
-    _desuscribirCanal();
+    unawaited(_desuscribirCanal());
     _timerDemo?.cancel();
     _modoDemo = true;
-    _errorCanal = null;
+    _buffer.limpiar();
+    _ultimoRecibido = null;
+    _estado = EstadoEnVivo.esperando;
+    _estadoCanal = EstadoCanalSenal.inactivo;
+    _demoBootId = 1;
+    _demoTMs = 0;
+    _demoSinEda = false;
+    _revision++;
     _emitirTrozoDemo(actualizarUi: actualizarUi);
     _timerDemo = Timer.periodic(
       const Duration(seconds: 1),
@@ -167,7 +234,7 @@ class _VistaSenalEnVivoState extends State<VistaSenalEnVivo> {
       _revision++;
     });
     if (widget.conectarAlIniciar) {
-      _suscribirCanal();
+      unawaited(_suscribirCanal());
     }
   }
 
@@ -197,7 +264,9 @@ class _VistaSenalEnVivoState extends State<VistaSenalEnVivo> {
       ax.add(0.15 * math.sin(seg * 4.0));
       ay.add(0.12 * math.cos(seg * 3.1));
       az.add(1.0 + 0.08 * math.sin(seg * 6.5));
-      ppg.add(130000.0 + 420.0 * math.sin(seg * 2 * math.pi * 1.25));
+      ppg.add(
+        (130000.0 + 420.0 * math.sin(seg * 2 * math.pi * 1.25)).roundToDouble(),
+      );
       eda.add(_demoSinEda ? null : 2.1 + 0.25 * math.sin(seg * 0.2));
     }
     _demoTMs += n * pasoMs;
@@ -211,16 +280,24 @@ class _VistaSenalEnVivoState extends State<VistaSenalEnVivo> {
       ppgIr: ppg,
       edaUs: eda,
     );
-    _buffer.agregar(trozo);
-    _ultimoRecibido = DateTime.now().toUtc();
-    _estado = EstadoEnVivo.enVivo;
+    if (!_buffer.agregar(trozo)) return;
     _revision++;
     if (actualizarUi && mounted) {
       setState(() {});
     }
   }
 
+  bool get _falloCanal =>
+      _estadoCanal != EstadoCanalSenal.inactivo &&
+      _estadoCanal != EstadoCanalSenal.conectando &&
+      _estadoCanal != EstadoCanalSenal.conectado;
+
   Color _colorEstado() {
+    if (_modoDemo) return Colors.indigo;
+    if (_falloCanal) return const Color(0xFFC62828);
+    if (_estadoCanal != EstadoCanalSenal.conectado) {
+      return const Color(0xFFEF6C00);
+    }
     switch (_estado) {
       case EstadoEnVivo.enVivo:
         return const Color(0xFF2E7D32);
@@ -232,31 +309,52 @@ class _VistaSenalEnVivoState extends State<VistaSenalEnVivo> {
   }
 
   String _textoEstado() {
-    switch (_estado) {
-      case EstadoEnVivo.enVivo:
-        return 'En vivo';
-      case EstadoEnVivo.sinSenal:
-        return 'Sin senal (>5 s)';
-      case EstadoEnVivo.esperando:
+    if (_modoDemo) return 'DEMO';
+    switch (_estadoCanal) {
+      case EstadoCanalSenal.inactivo:
         return 'Esperando senal';
+      case EstadoCanalSenal.conectando:
+        return 'Autenticando canal y Presence...';
+      case EstadoCanalSenal.sinSesion:
+        return 'Sesion no autorizada';
+      case EstadoCanalSenal.error:
+        return 'Error de conexion o permiso del canal privado';
+      case EstadoCanalSenal.cerrado:
+        return 'Canal desconectado';
+      case EstadoCanalSenal.tiempoAgotado:
+        return 'Tiempo de conexion agotado';
+      case EstadoCanalSenal.falloPresence:
+        return 'No se pudo anunciar Presence';
+      case EstadoCanalSenal.conectado:
+        switch (_estado) {
+          case EstadoEnVivo.enVivo:
+            return 'En vivo';
+          case EstadoEnVivo.sinSenal:
+            return 'Sin senal (>5 s)';
+          case EstadoEnVivo.esperando:
+            return 'Esperando senal';
+        }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final titulo = widget.nombrePaciente == null || widget.nombrePaciente!.isEmpty
-        ? 'Senal en vivo · ${widget.codigoPaciente}'
-        : 'Senal en vivo · ${widget.nombrePaciente}';
+    final titulo = _modoDemo
+        ? 'DEMO - Senales simuladas'
+        : 'Senal del paciente · ${widget.codigoPaciente}';
     final colorEstado = _colorEstado();
-    final tMs = _buffer.tMs;
-    final accMag = _buffer.accMagnitudG();
-    final ppgCentrada = _buffer.ppgSinMedia();
-    final eda = _buffer.edaUs;
+    final mostrarDatos =
+        _modoDemo ||
+        (_estadoCanal == EstadoCanalSenal.conectado && _ultimoRecibido != null);
+    final tMs = mostrarDatos ? _buffer.tMs : const <int>[];
+    final accMag = mostrarDatos ? _buffer.accMagnitudG() : const <double?>[];
+    final ppgCentrada = mostrarDatos
+        ? _buffer.ppgSinMedia()
+        : const <double?>[];
+    final eda = mostrarDatos ? _buffer.edaUs : const <double?>[];
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(titulo),
-      ),
+      appBar: AppBar(title: Text(titulo)),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -304,17 +402,23 @@ class _VistaSenalEnVivoState extends State<VistaSenalEnVivo> {
                 ],
               ],
             ),
-            if (_errorCanal != null) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFC62828).withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
+            if (_modoDemo)
+              const Padding(
+                padding: EdgeInsets.only(top: 12),
+                child: Text(
+                  'DEMO: datos sinteticos, no corresponden al paciente.',
                 ),
-                child: Text(_errorCanal!),
               ),
-            ],
+            if (!_modoDemo && _falloCanal && widget.conectarAlIniciar)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => unawaited(_suscribirCanal()),
+                  child: const Text('Reintentar conexion'),
+                ),
+              ),
+            if (!_modoDemo && _estado == EstadoEnVivo.sinSenal)
+              const Text('Ultimas muestras recibidas; no son datos actuales.'),
             const SizedBox(height: 16),
             GraficoSenalEnVivo(
               titulo: 'ACC magnitud',
@@ -338,21 +442,21 @@ class _VistaSenalEnVivoState extends State<VistaSenalEnVivo> {
             const SizedBox(height: 12),
             GraficoSenalEnVivo(
               titulo: 'EDA',
-              unidad: 'uS',
+              unidad: 'µS',
               color: const Color(0xFF6A1B9A),
               tMs: tMs,
               valores: eda,
               ventanaMs: _buffer.ventanaMs,
               revision: _revision,
-              mensajeSinDatos: _buffer.estaVacio
+              mensajeSinDatos: tMs.isEmpty
                   ? 'Sin muestras aun.'
                   : 'Sin canal EDA en los datos recibidos.',
             ),
             const SizedBox(height: 16),
             Text(
-              'Canal provisional: $_nombreCanal (evento: ${widget.eventoBroadcast}) · '
-              'boot_id: ${_buffer.bootId ?? '-'} · '
-              'muestras: ${_buffer.longitud} · '
+              '${_modoDemo ? 'Fuente: simulador local' : 'Canal privado: $_nombreCanal (evento: trozo)'} · '
+              'boot_id: ${mostrarDatos ? _buffer.bootId ?? '-' : '-'} · '
+              'muestras: ${tMs.length} · '
               'ventana: ${widget.ventanaSegundos} s',
               style: Theme.of(context).textTheme.bodySmall,
             ),
@@ -403,10 +507,7 @@ class GraficoSenalEnVivo extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  '($unidad)',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+                Text('($unidad)', style: Theme.of(context).textTheme.bodySmall),
               ],
             ),
             const SizedBox(height: 8),
@@ -522,12 +623,14 @@ class _PintorSerieEnVivo extends CustomPainter {
     final path = Path();
     var enTrazo = false;
     for (var i = 0; i < tMs.length; i++) {
+      if (i > 0 && haySaltoTiempo(tMs[i - 1], tMs[i])) enTrazo = false;
       final v = valores[i];
       if (v == null || !v.isFinite) {
         enTrazo = false;
         continue;
       }
-      final x = margenIzq + ((tMs[i] - tInicio) / rangoT).clamp(0.0, 1.0) * anchoGraf;
+      final x =
+          margenIzq + ((tMs[i] - tInicio) / rangoT).clamp(0.0, 1.0) * anchoGraf;
       final y = margenSup + (1.0 - (v - minV) / rangoV) * altoGraf;
       if (!enTrazo) {
         path.moveTo(x, y);

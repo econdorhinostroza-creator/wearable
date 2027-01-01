@@ -2,9 +2,8 @@ import 'dart:math' as math;
 
 enum EstadoEnVivo { esperando, enVivo, sinSenal }
 
-/// Trozo de senal (~1 s) recibido por Realtime broadcast.
-/// Nombres de campos provisionales alineados con el contrato .sub.json
-/// hasta confirmar el payload final con la app.
+/// Contrato v1: 50 muestras por trozo, reloj de la pulsera en ms.
+/// ACC en g, PPG en cuentas crudas, EDA en microSiemens (null sin contacto).
 class TrozoEnVivo {
   const TrozoEnVivo({
     required this.bootId,
@@ -25,40 +24,53 @@ class TrozoEnVivo {
   final List<double?> edaUs;
 
   static TrozoEnVivo desdeJson(Map<String, dynamic> json) {
+    if (json['v'] != 1 || json['v'] is! int) {
+      throw const FormatException('Version de trozo no soportada');
+    }
     final bootId = json['boot_id'];
-    if (bootId is! num) {
-      throw const FormatException('Falta boot_id numerico');
+    if (bootId is! int || bootId < 0) {
+      throw const FormatException('boot_id invalido');
     }
     final rawT = json['t_ms'];
-    if (rawT is! List || rawT.isEmpty) {
-      throw const FormatException('Falta lista t_ms no vacia');
+    if (rawT is! List || rawT.length != 50) {
+      throw const FormatException('Se requieren 50 muestras por trozo');
     }
-    final tMs = <int>[
-      for (final v in rawT)
-        if (v is num) v.round() else throw const FormatException('t_ms invalido'),
-    ];
-
-    List<double?> leerCanal(String clave) {
-      final raw = json[clave];
-      if (raw == null) {
-        return List<double?>.filled(tMs.length, null);
+    final tMs = <int>[];
+    for (final v in rawT) {
+      if (v is! int || v < 0 || (tMs.isNotEmpty && v <= tMs.last)) {
+        throw const FormatException('t_ms no es estrictamente creciente');
       }
+      tMs.add(v);
+    }
+
+    List<double?> leerCanal(
+      String clave, {
+      bool permiteNull = false,
+      bool entero = false,
+    }) {
+      final raw = json[clave];
       if (raw is! List || raw.length != tMs.length) {
         throw FormatException('Canal $clave no coincide con t_ms');
       }
       return <double?>[
-        for (final v in raw) v is num ? v.toDouble() : null,
+        for (final v in raw)
+          if (v == null && permiteNull)
+            null
+          else if (v is num && v.isFinite && (!entero || (v is int && v >= 0)))
+            v.toDouble()
+          else
+            throw FormatException('Muestra invalida en $clave'),
       ];
     }
 
     return TrozoEnVivo(
-      bootId: bootId.round(),
+      bootId: bootId,
       tMs: tMs,
       accXG: leerCanal('acc_x_g'),
       accYG: leerCanal('acc_y_g'),
       accZG: leerCanal('acc_z_g'),
-      ppgIr: leerCanal('ppg_ir'),
-      edaUs: leerCanal('eda_us'),
+      ppgIr: leerCanal('ppg_ir', entero: true),
+      edaUs: leerCanal('eda_us', permiteNull: true),
     );
   }
 }
@@ -70,6 +82,7 @@ class BufferEnVivo {
   final int ventanaMs;
 
   int? _bootId;
+  final Set<int> _bootsAnteriores = {};
   final List<int> _tMs = <int>[];
   final List<double?> _accXG = <double?>[];
   final List<double?> _accYG = <double?>[];
@@ -94,8 +107,10 @@ class BufferEnVivo {
   bool agregar(TrozoEnVivo trozo) {
     if (trozo.tMs.isEmpty) return false;
 
+    if (_bootsAnteriores.contains(trozo.bootId)) return false;
     if (_bootId != null && trozo.bootId != _bootId) {
-      limpiar();
+      _bootsAnteriores.add(_bootId!);
+      _vaciarMuestras();
     }
     _bootId = trozo.bootId;
 
@@ -137,6 +152,11 @@ class BufferEnVivo {
 
   void limpiar() {
     _bootId = null;
+    _bootsAnteriores.clear();
+    _vaciarMuestras();
+  }
+
+  void _vaciarMuestras() {
     _tMs.clear();
     _accXG.clear();
     _accYG.clear();
@@ -175,9 +195,7 @@ class BufferEnVivo {
       return List<double?>.filled(_ppgIr.length, null);
     }
     final media = suma / n;
-    return <double?>[
-      for (final v in _ppgIr) v == null ? null : v - media,
-    ];
+    return <double?>[for (final v in _ppgIr) v == null ? null : v - media];
   }
 }
 
@@ -191,3 +209,6 @@ EstadoEnVivo calcularEstadoEnVivo({
       ? EstadoEnVivo.sinSenal
       : EstadoEnVivo.enVivo;
 }
+
+// No se interpola una linea a traves de trozos perdidos.
+bool haySaltoTiempo(int anterior, int actual) => actual - anterior > 40;
