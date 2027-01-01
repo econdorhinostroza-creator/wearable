@@ -50,7 +50,9 @@ docker exec -i supabase_db_backend psql -U postgres -d postgres < reproduccion\m
   del paciente P-007; cada crisis con su propio boot_id) y medir_espacio.sql. También deja la
   señal de cada crisis como la guardaría la app en reproduccion/senales/<id_evento>.bin.
 - carga_prueba.sql se puede correr varias veces sin duplicar filas. db reset la borra.
-- Las señales todavía no se suben a Storage (faltan sus políticas); ruta_storage queda anotada.
+- Subir las señales a Storage (después de cargar_prueba.py y de aplicar la migración de Storage):
+  `python subir_senales.py CONTRASENA_DE_paciente007`. Sube los .bin y los .sub.json como el
+  paciente P-007 (así se prueban las políticas). Formato y rutas: docs/senales-storage.md.
 
 ## Modo modelo (E3.1)
 
@@ -70,3 +72,9 @@ python reproductor_modelo.py --comparar-muestras "D:\proyectos\wearable\datos\mu
 - Los números son provisionales: modelo v1 se entrenó con una división por ventana (ver su
   ficha). Cuando Joseph exporte el modelo con división por sesión, basta volver a correrlo.
 - Necesita las librerías de modelo/requirements.txt (scikit-learn 1.9.1).
+
+## Señales submuestreadas y pares de prueba para la app
+- senales_sub.py: versión reducida de la señal de una crisis (formato en docs/senales-storage.md).
+- generar_pares_prueba.py: crea en pares_prueba/ dos pares `.bin` + `.sub.json` con señales sintéticas
+  (sin datos de pacientes), para que la app pruebe su submuestreo contra esta referencia.
+- Pruebas: `python -m pytest datos/reproductor`.

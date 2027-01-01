@@ -1,0 +1,103 @@
+# Pruebas automáticas de cada PR y de main (E1.1).
+# 1) Python: compila los scripts, corre las pruebas del modelo, del reproductor y del revisor de salidas.
+# 2) Supabase: levanta Supabase local (migraciones + seed.sql) y corre las pruebas de backend/supabase/pruebas.
+# 3) Deno: pruebas de la Edge Function enviar-push.
+# Cada prueba de Supabase dice cuántas comprobaciones y cuántos errores esperados debe mostrar: si salen
+# menos (por ejemplo, la prueba se cortó a medias), el CI falla.
+name: Pruebas
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: modelo/requirements.txt
+      - name: Instalar dependencias
+        run: pip install -r modelo/requirements.txt
+      - name: Compilar los scripts de datos y del modelo
+        run: python -m compileall -q datos modelo
+      - name: Pruebas del modelo y del revisor de salidas
+        run: pytest -q modelo/tests .github/scripts
+      - name: Pruebas del reproductor (si existen en esta rama)
+        run: |
+          if ls datos/reproductor/test_*.py > /dev/null 2>&1; then
+            pytest -q datos/reproductor
+          else
+            echo "No hay pruebas del reproductor en esta rama"
+          fi
+
+  supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.4.0   # la misma que usamos en local (npx supabase@3.4.0)
+      - name: Levantar Supabase local (aplica migraciones y seed.sql)
+        working-directory: backend
+        run: supabase start -x logflare,vector,mailpit,imgproxy,studio
+      - name: Pruebas de roles
+        run: |
+          set -o pipefail
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres < backend/supabase/pruebas/prueba_roles.sql 2>&1 \
+            | python3 .github/scripts/revisar_pruebas.py --comprobaciones 7
+      - name: Pruebas de admin y reenvío
+        run: |
+          set -o pipefail
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres < backend/supabase/pruebas/prueba_admin_reenvio.sql 2>&1 \
+            | python3 .github/scripts/revisar_pruebas.py --comprobaciones 6
+      - name: Pruebas de sincronización
+        run: |
+          set -o pipefail
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres < backend/supabase/pruebas/prueba_sincronizar.sql 2>&1 \
+            | python3 .github/scripts/revisar_pruebas.py --comprobaciones 6 --errores-esperados 4
+      - name: Pruebas de alertas
+        run: |
+          set -o pipefail
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres < backend/supabase/pruebas/prueba_alertas.sql 2>&1 \
+            | python3 .github/scripts/revisar_pruebas.py --comprobaciones 12 --errores-esperados 3
+      - name: Pruebas de push
+        run: |
+          set -o pipefail
+          psql postgresql://postgres:postgres@127.0.0.1:54322/postgres < backend/supabase/pruebas/prueba_push.sql 2>&1 \
+            | python3 .github/scripts/revisar_pruebas.py --comprobaciones 11 --errores-esperados 2
+      - name: Pruebas de Storage de señales (si existen en esta rama)
+        run: |
+          set -o pipefail
+          f=backend/supabase/pruebas/prueba_storage.sql
+          if [ -f "$f" ]; then
+            psql postgresql://postgres:postgres@127.0.0.1:54322/postgres < "$f" 2>&1 \
+              | python3 .github/scripts/revisar_pruebas.py --comprobaciones 26 --errores-esperados 9
+          else
+            echo "No existe $f en esta rama"
+          fi
+
+  deno:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Pruebas de enviar-push
+        working-directory: backend/supabase/functions/enviar-push
+        run: deno test --allow-read --allow-env

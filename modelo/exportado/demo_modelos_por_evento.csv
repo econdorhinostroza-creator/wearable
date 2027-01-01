@@ -1,0 +1,5 @@
+id_evento,sesion,pliegue,variante,modelo,usa_eda,motivo
+E01,1598624269_A01EE3,E01,completo,por_sesion/modelo-completo-sin-E01.joblib,Sí,modelo entrenado sin ninguna ventana de esta sesión
+E09,1604525961_A02294,E09+E10,completo,por_sesion/modelo-completo-sin-E09+E10.joblib,Sí,modelo entrenado sin ninguna ventana de esta sesión (E09 y E10 comparten sesión)
+E10,1604525961_A02294,E09+E10,completo,por_sesion/modelo-completo-sin-E09+E10.joblib,Sí,modelo entrenado sin ninguna ventana de esta sesión (E09 y E10 comparten sesión)
+E12,1617460460_A01EEC,E12,sin_EDA,por_sesion/modelo-sin_EDA-sin-E12.joblib,No,esta sesión no tiene EDA útil; modelo solo ACC+BVP entrenado sin esta sesión
