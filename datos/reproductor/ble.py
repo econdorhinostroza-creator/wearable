@@ -87,3 +87,21 @@ def decodificar(b):
         return {"tipo": "FIN_VENTANA", "origen": origen, "boot_id": boot, "t_desde": td, "t_hasta": th,
                 "paquetes": paq, "ok": ok}
     raise ValueError(f"tipo desconocido: 0x{tipo:02X}")
+
+
+def decodificar_archivo(datos):
+    """Decodifica un .bin de senales: paquetes CRUDA uno detras de otro (docs/senales-storage.md).
+    Devuelve la lista de paquetes decodificados. Falla con ValueError si el archivo esta truncado
+    o trae un mensaje que no es CRUDA."""
+    paquetes, i = [], 0
+    while i < len(datos):
+        if datos[i] != 0x01:
+            raise ValueError(f"byte {i}: se esperaba un paquete CRUDA (0x01), llego 0x{datos[i]:02X}")
+        if i + 11 > len(datos):
+            raise ValueError(f"byte {i}: la cabecera de CRUDA esta truncada")
+        largo = 11 + TAM_MUESTRA * datos[i + 10]
+        if i + largo > len(datos):
+            raise ValueError(f"byte {i}: el paquete CRUDA esta truncado")
+        paquetes.append(decodificar(datos[i:i + largo]))
+        i += largo
+    return paquetes
