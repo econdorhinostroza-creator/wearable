@@ -16,3 +16,9 @@
 | 28-nov-2026 | Unidades por confirmar: ACC de SeizeIT2 (el EDF no la declara) y EDA máxima de 225 µS en Mayo (posible artefacto) | Abierta |
 | 28-nov-2026 | La app reenvía con "ignorar duplicados" (on conflict do nothing); no puede sobrescribir filas | Acordada (probada) |
 | 28-nov-2026 | Usuarios de prueba locales creados por seed.sql (contraseña prueba1234, solo Supabase local) | Acordada |
+| 27-dic-2026 | Señales en Storage: archivo inmutable (sin update ni delete con sesión de usuario); un tramo nuevo es un archivo nuevo | Propuesta (PR #24) |
+| 27-dic-2026 | Nombre de una crisis real: `<código>/<uuid del EVENTO>_<t_desde_ms>_<t_hasta_ms>.bin` y `.sub.json`; solo letras, números, `-` y `_`, sin subcarpetas | Propuesta (PR #24) |
+| 27-dic-2026 | La app genera y sube el `.bin` y el `.sub.json` (1000 cubetas con mínimo y máximo por canal); el servidor no genera nada. La web v1 no decodifica el `.bin` y avisa si falta la reducida | Propuesta (PR #24) |
+| 27-dic-2026 | El segundo contacto no descarga la señal cruda (ve la crisis y las filas de `senales`); lo leen paciente, enfermero, epileptólogo y admin | Propuesta (PR #24) |
+| 27-dic-2026 | `senales.ruta_storage` se valida en la base (carpeta del paciente de la crisis, extensión según `submuestreada`); `sincronizar` responde 400 y la app no reintenta ese lote | Propuesta (PR #24) |
+| 27-dic-2026 | El `.bin` no lleva versión propia (vale la del paquete CRUDA del contrato BLE); un formato nuevo usa otra extensión y una migración | Propuesta (PR #24) |
