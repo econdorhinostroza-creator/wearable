@@ -1,0 +1,97 @@
+name: Web Flutter
+
+on:
+  pull_request:
+    paths:
+      - 'apps/web/**'
+      - 'packages/core/**'
+      - '.github/workflows/web.yml'
+      - '.github/scripts/*validar_config_web.py'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/web/**'
+      - 'packages/core/**'
+      - '.github/workflows/web.yml'
+      - '.github/scripts/*validar_config_web.py'
+  workflow_dispatch:
+    inputs:
+      generar_publicacion:
+        description: 'Preparar paquete conectado al backend autorizado (solo main; no publica)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+
+jobs:
+  validar:
+    name: Analizar, probar y compilar web
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: Instalar Flutter desde el repositorio oficial
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Comprobar SDK
+        run: |
+          flutter --version
+          flutter config --no-analytics
+      - name: Probar la validación de configuración pública
+        run: python3 -m unittest discover -s .github/scripts -p 'test_validar_config_web.py'
+      - name: Dependencias, análisis y pruebas
+        working-directory: apps/web
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-pub
+          flutter test --no-pub
+      - name: Compilar release de comprobación (sin backend remoto)
+        working-directory: apps/web
+        run: |
+          flutter build web --release --no-pub --base-href / \
+            --dart-define=SUPABASE_URL=http://127.0.0.1:54321 \
+            --dart-define=SUPABASE_ANON_KEY=sb_publishable_ci_solo_compilacion
+          test -s build/web/index.html
+          test -s build/web/main.dart.js
+          test -s build/web/flutter_bootstrap.js
+
+  preparar_publicacion:
+    name: Preparar paquete web autorizado
+    if: github.event_name == 'workflow_dispatch' && inputs.generar_publicacion && github.ref == 'refs/heads/main'
+    needs: validar
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: web-publicacion
+    env:
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verificar configuración pública antes de compilar
+        run: python3 .github/scripts/validar_config_web.py
+      - name: Instalar Flutter desde el repositorio oficial
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Compilar release de publicación
+        working-directory: apps/web
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter build web --release --no-pub --base-href / \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
+          test -s build/web/index.html
+          test -s build/web/main.dart.js
+          test -s build/web/flutter_bootstrap.js
+      - name: Guardar paquete estático (sin desplegar)
+        uses: actions/upload-artifact@v4
+        with:
+          name: wearable-web-${{ github.sha }}
+          path: apps/web/build/web/
+          if-no-files-found: error
+          retention-days: 7
