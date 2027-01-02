@@ -20,11 +20,17 @@ señal completa de la ventana sigue yendo a Storage al terminar (docs/senales-st
 - El **segundo contacto** no participa en ninguno de los dos (misma regla que la señal cruda en Storage).
 - Cualquier otro canal (`avisos:...`) o tipo no tiene política y queda negado.
 - Las políticas están en la migración `20261229190000_realtime_senales_en_vivo.sql` y se prueban con
-  `backend/supabase/pruebas/prueba_realtime.sql` (31 casos). No afectan a los cambios de crisis y alertas
-  (`postgres_changes`), que siguen usando la RLS de esas tablas.
+  `backend/supabase/pruebas/prueba_realtime.sql` (31 casos). Estas políticas no cambian qué filas reciben los
+  cambios de crisis y alertas (`postgres_changes`): eso lo siguen decidiendo las RLS de esas tablas.
 - **Ajuste del proyecto (una vez, en el panel de Supabase):** Realtime → Settings → desactivar
   **«Allow public access»**. Si está activo, alguien con la clave publicable podría usar un canal público con
   el mismo nombre, sin pasar por las políticas.
+  **Ojo:** con ese ajuste desactivado, Supabase rechaza (`PrivateOnly`) todo cliente que no cree su canal con
+  `private: true`, también los de `postgres_changes` (el panel del enfermero con crisis y alertas). Antes de
+  desactivarlo, todas las suscripciones de la web y de la app deben crearse con `private: true`. Las de
+  `postgres_changes` pueden ser privadas según la documentación de Supabase; qué exige exactamente un canal
+  privado de ese tipo en `realtime.messages` se comprueba en la prueba integrada, y si hiciera falta una política
+  más se agrega antes de desactivar el ajuste.
 - Los permisos se evalúan al conectarse. Si se quita una asignación, esa persona puede seguir recibiendo
   hasta que venza o se renueve su token (y se vuelva a evaluar la política).
 
@@ -78,14 +84,23 @@ Los nombres exactos de `RealtimeChannelConfig`, `onPresenceSync` y `presenceStat
 
 ## Mensaje `trozo` (broadcast)
 
-Formato `v: 1`, **un trozo por segundo con 50 muestras** (50 Hz, como el `.bin` de Storage). Se confirma en el PR #28.
+Formato `v: 1`, **un trozo por segundo con 50 muestras** (50 Hz, como el `.bin` de Storage). Lo implementa el PR #28.
 
-Campos: `v`, `boot_id`, `t_ms` (reloj de la pulsera de la primera muestra del trozo), `acc_x_g`, `acc_y_g`,
-`acc_z_g`, `ppg_ir` y `eda_us`; cada señal es una lista de 50 valores. El contrato de unidades y de tiempo
-es el de `docs/senales-storage.md`.
+Campos:
+- `v`: versión del formato (1).
+- `boot_id`: identifica el arranque de la pulsera; cambia si se reinicia.
+- `t_ms`: **lista de 50 enteros**, el instante de cada muestra en milisegundos según el reloj de la pulsera,
+  **estrictamente crecientes** (a 50 Hz, 20 ms entre muestras seguidas).
+- `acc_x_g`, `acc_y_g`, `acc_z_g`, `ppg_ir` y `eda_us`: una lista de 50 valores cada una, alineada con `t_ms`.
 
-**Cortes de línea por pérdida de muestras** (regla de la web, a confirmar con Joseph): el gráfico corta la línea, y no
-interpola, cuando `boot_id` cambia o cuando `t_ms` del trozo no es el `t_ms` anterior más 1000 ms. Una pérdida
-corta de trozos en vivo es normal (el canal no reenvía); la señal completa está en Storage.
+El contrato de unidades y de tiempo es el de `docs/senales-storage.md`.
 
-Sin decidir todavía: qué hace la web si la conexión se cae y vuelve a SUBSCRIBED (propuesta: empezar un tramo nuevo, con línea cortada).
+**Cortes de línea por pérdida de muestras.** El gráfico interrumpe el trazo, sin interpolar, cuando el salto entre
+dos muestras seguidas supera **40 ms** (el doble del intervalo esperado de 20 ms). El salto se mide también entre la
+última muestra de un trozo y la primera del siguiente. Al cambiar `boot_id` se reinicia el tramo: no se compara
+con las muestras del arranque anterior. Una pérdida corta de trozos en vivo es normal (el canal no reenvía); la
+señal completa está en Storage.
+
+**Trozos repetidos.** Si llega un trozo con el mismo `boot_id` y los mismos `t_ms` que uno ya dibujado, la web lo descarta.
+
+Sin decidir todavía: qué hace la web si la conexión se cae y vuelve a `SUBSCRIBED` (propuesta: empezar un tramo nuevo, con el trazo cortado).
