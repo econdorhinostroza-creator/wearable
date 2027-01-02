@@ -1,7 +1,9 @@
 import 'package:go_router/go_router.dart';
 import 'package:wearable_core/wearable_core.dart';
 
+import 'panel_enfermero.dart';
 import 'pantallas.dart';
+import 'registro_epileptologo.dart';
 import 'sesion.dart';
 
 String rutaDeRol(Rol rol) => switch (rol) {
@@ -25,13 +27,11 @@ final router = GoRouter(
     GoRoute(path: '/login', builder: (context, state) => const PantallaLogin()),
     GoRoute(
       path: '/enfermero',
-      builder: (context, state) =>
-          const PantallaRol(titulo: 'Panel del enfermero'),
+      builder: (context, state) => const PanelEnfermero(),
     ),
     GoRoute(
       path: '/epileptologo',
-      builder: (context, state) =>
-          const PantallaRol(titulo: 'Vista del epileptólogo'),
+      builder: (context, state) => const RegistroEpileptologo(),
     ),
     GoRoute(
       path: '/paciente',
