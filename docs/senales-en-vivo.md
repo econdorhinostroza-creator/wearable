@@ -50,48 +50,76 @@ Reglas para que funcione:
 - **Envía solo cuando el estado sea `SUBSCRIBED`.** Si se manda antes, el mensaje sale por HTTP y no por el WebSocket.
 - Llama siempre a `setAuth()` con la sesión iniciada antes de suscribirte (ver abajo).
 
-## Uso en código
+## Uso en código (Flutter, tanto la web como la app)
 
-supabase-js (web), quien mira:
-```js
-await supabase.realtime.setAuth();   // con la sesión iniciada, antes de suscribirse
-const canal = supabase.channel('senales:P-007', { config: { private: true } });
+Los dos clientes usan `supabase_flutter`. Las dos opciones del canal son obligatorias:
+- `private: true`: sin eso el canal es público y las políticas no se aplican.
+- `enabled: true`: activa Presence en el cliente. Con el valor por defecto (`false`) el cliente no recibe el estado de presencia.
+
+Antes de suscribirse, con la sesión iniciada, el cliente llama a `supabase.realtime.setAuth()`.
+
+**Web (quien mira: enfermero, epileptólogo o admin)**
+```dart
+await supabase.realtime.setAuth();
+final canal = supabase.channel(
+  'senales:P-007',
+  opts: const RealtimeChannelConfig(private: true, enabled: true),
+);
 canal
-  .on('broadcast', { event: 'trozo' }, ({ payload }) => { /* dibujar */ })
-  .subscribe(async (estado) => {
-    if (estado === 'SUBSCRIBED') await canal.track({ rol: 'enfermero' });
+  .onBroadcast(event: 'trozo', callback: (payload) { /* validar y dibujar */ })
+  .subscribe((estado, error) async {
+    if (estado == RealtimeSubscribeStatus.subscribed) {
+      await canal.track({'rol': 'enfermero'});   // avisa a la app que alguien mira
+    }
   });
 // al cerrar la vista:
 await canal.untrack();
 await supabase.removeChannel(canal);
 ```
 
-supabase_flutter (app), quien transmite:
+**App del paciente (quien transmite)**
 ```dart
-final canal = supabase.channel('senales:P-007', opts: const RealtimeChannelConfig(private: true));
+await supabase.realtime.setAuth();
+final canal = supabase.channel(
+  'senales:P-007',
+  opts: const RealtimeChannelConfig(private: true, enabled: true),
+);
+var suscrito = false;
+var hayQuienMira = false;
+
 canal
-  .onPresenceSync((_) {
-    final hayQuienMira = canal.presenceState().isNotEmpty;
-    // true: pedir el modo en vivo a la pulsera y transmitir; false: dejar de transmitir y apagar el modo en vivo
+  .onPresenceSync((_) {                      // se registra ANTES de subscribe()
+    hayQuienMira = canal.presenceState().isNotEmpty;
+    // true: pedir el modo en vivo a la pulsera (VIVO = 1); false: dejar de transmitir y VIVO = 0
   })
   .subscribe((estado, error) {
-    if (estado == RealtimeSubscribeStatus.subscribed) { /* ya se puede enviar */ }
+    suscrito = estado == RealtimeSubscribeStatus.subscribed;
   });
-await canal.sendBroadcastMessage(event: 'trozo', payload: {...});  // solo con estado subscribed y hayQuienMira
+
+// Por cada trozo de 50 muestras que llega de la pulsera:
+if (suscrito && hayQuienMira) {
+  await canal.sendBroadcastMessage(event: 'trozo', payload: {...});
+}
 ```
-Los nombres exactos de `RealtimeChannelConfig`, `onPresenceSync` y `presenceState()` dependen de la versión de
-`supabase_flutter`: confirmarlos con la versión que usa la app. El paquete C# no soporta canales privados.
+Si el mensaje se envía antes de `SUBSCRIBED`, sale por HTTP y no por el WebSocket. Por eso se envía solo dentro
+de esa condición.
+
+Los nombres exactos (`onBroadcast`, `onPresenceSync`, `presenceState()`, `track`, `enabled`) dependen de la versión de
+`supabase_flutter`: confirmarlos con la versión que usa el proyecto. Si alguien usara supabase-js, las opciones son las
+mismas: `config: { private: true, presence: { enabled: true } }`.
 
 ## Mensaje `trozo` (broadcast)
 
-Formato `v: 1`, **un trozo por segundo con 50 muestras** (50 Hz, como el `.bin` de Storage). Lo implementa el PR #28.
+Formato `v: 1`, **un trozo por segundo con 50 muestras** (50 Hz, como el `.bin` de Storage). Formato confirmado; lo implementa el PR #28.
 
-Campos:
-- `v`: versión del formato (1).
-- `boot_id`: identifica el arranque de la pulsera; cambia si se reinicia.
+Campos y validaciones (el receptor descarta el trozo que no las cumpla):
+- `v`: versión del formato (entero 1).
+- `boot_id`: entero. Identifica el arranque de la pulsera; cambia si se reinicia.
 - `t_ms`: **lista de 50 enteros**, el instante de cada muestra en milisegundos según el reloj de la pulsera,
   **estrictamente crecientes** (a 50 Hz, 20 ms entre muestras seguidas).
-- `acc_x_g`, `acc_y_g`, `acc_z_g`, `ppg_ir` y `eda_us`: una lista de 50 valores cada una, alineada con `t_ms`.
+- `acc_x_g`, `acc_y_g`, `acc_z_g`: 50 valores cada una, **sin null**.
+- `ppg_ir`: 50 enteros **no negativos**, sin null.
+- `eda_us`: 50 valores; **es la única señal que admite null** (por ejemplo, sin contacto).
 
 El contrato de unidades y de tiempo es el de `docs/senales-storage.md`.
 
@@ -103,4 +131,5 @@ señal completa está en Storage.
 
 **Trozos repetidos.** Si llega un trozo con el mismo `boot_id` y los mismos `t_ms` que uno ya dibujado, la web lo descarta.
 
-Sin decidir todavía: qué hace la web si la conexión se cae y vuelve a `SUBSCRIBED` (propuesta: empezar un tramo nuevo, con el trazo cortado).
+**Al reconectar** (el canal vuelve a `SUBSCRIBED`), la web conserva el búfer y corta el trazo si el salto entre la última
+muestra anterior y la primera nueva supera 40 ms (PR #28).
