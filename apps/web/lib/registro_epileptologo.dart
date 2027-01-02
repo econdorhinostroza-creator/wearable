@@ -6,6 +6,7 @@ import 'estado_paciente.dart';
 import 'patrones.dart';
 import 'registro_datos.dart';
 import 'sesion.dart';
+import 'vista_crisis.dart';
 
 class RegistroEpileptologo extends StatefulWidget {
   const RegistroEpileptologo({super.key});
@@ -112,6 +113,35 @@ class _RegistroEpileptologoState extends State<RegistroEpileptologo> {
     }
   }
 
+  Future<void> _abrirCrisis(Crisis c) async {
+    if (_cargando || _error != null || c.id == null) return;
+
+    if (c.pacienteId != _pacienteId) return;
+
+    String? codigo;
+
+    for (final p in _pacientes) {
+      if (p.id == c.pacienteId) {
+        codigo = p.codigo;
+        break;
+      }
+    }
+
+    final codigoPaciente = codigo;
+
+    if (codigoPaciente == null || codigoPaciente.isEmpty) return;
+
+    final act = await Navigator.of(context).push<Crisis>(
+      MaterialPageRoute(
+        builder: (_) => VistaCrisis(crisis: c, pacienteCodigo: codigoPaciente),
+      ),
+    );
+
+    if (act != null && mounted && _pacienteId == c.pacienteId) {
+      await _cargarCrisis();
+    }
+  }
+
   Widget _tablaCrisis() {
     if (_crisis.isEmpty) {
       return const Text('Este paciente no tiene crisis registradas.');
@@ -119,6 +149,7 @@ class _RegistroEpileptologoState extends State<RegistroEpileptologo> {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: DataTable(
+        showCheckboxColumn: false,
         columns: const [
           DataColumn(label: Text('Inicio (Lima)')),
           DataColumn(label: Text('Duración')),
@@ -129,6 +160,7 @@ class _RegistroEpileptologoState extends State<RegistroEpileptologo> {
         rows: [
           for (final c in _crisis.take(50))
             DataRow(
+              onSelectChanged: (_) => _abrirCrisis(c),
               cells: [
                 DataCell(Text(fechaHoraCompleta(utcALima(inicioEfectivo(c))))),
                 DataCell(
@@ -227,6 +259,7 @@ class _RegistroEpileptologoState extends State<RegistroEpileptologo> {
             const SizedBox(height: 16),
             Text('Registro de crisis (las 50 más recientes)', style: titulo),
             const SizedBox(height: 8),
+            const Text('Toca una fila para abrir y revisar la crisis.'),
             _tablaCrisis(),
             const SizedBox(height: 24),
             Text(
