@@ -48,7 +48,9 @@ double accCuentasAG(int cuentas) => cuentas * gPorCuenta;
 double magnitudAcc(double x, double y, double z) => sqrt(x * x + y * y + z * z);
 
 /// Hora UTC a hora de Lima (UTC-5, sin horario de verano).
-/// Devuelve un DateTime solo para mostrar la hora de Lima; no debe usarse para almacenar instantes UTC.
+/// Devuelve un DateTime con isUtc == true y las componentes de hora de Lima.
+/// Solo sirve para presentación: no representa el instante original y no debe
+/// serializarse a ISO ni usarse para almacenar o comparar instantes UTC.
 DateTime utcALima(DateTime t) => t.toUtc().subtract(const Duration(hours: 5));
 
 /// Milisegundos desde la época (UTC) a hora de Lima.
