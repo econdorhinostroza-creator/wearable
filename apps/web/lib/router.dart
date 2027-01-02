@@ -5,6 +5,7 @@ import 'panel_enfermero.dart';
 import 'pantallas.dart';
 import 'registro_epileptologo.dart';
 import 'sesion.dart';
+import 'vista_paciente.dart';
 
 String rutaDeRol(Rol rol) => switch (rol) {
   Rol.enfermero => '/enfermero',
@@ -35,8 +36,7 @@ final router = GoRouter(
     ),
     GoRoute(
       path: '/paciente',
-      builder: (context, state) =>
-          const PantallaRol(titulo: 'Vista del paciente'),
+      builder: (context, state) => const VistaPaciente(),
     ),
     GoRoute(
       path: '/admin',
