@@ -6,6 +6,7 @@ import 'estado_paciente.dart';
 import 'patrones.dart';
 import 'registro_datos.dart';
 import 'sesion.dart';
+import 'senal_en_vivo.dart';
 import 'vista_crisis.dart';
 
 class RegistroEpileptologo extends StatefulWidget {
@@ -244,6 +245,21 @@ class _RegistroEpileptologoState extends State<RegistroEpileptologo> {
                 ),
               ],
             ),
+          if (!_cargando && _error == null && _pacienteId != null)
+            for (final p in _pacientes.where((p) => p.id == _pacienteId))
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          VistaSenalEnVivo(codigoPaciente: p.codigo),
+                    ),
+                  ),
+                  icon: const Icon(Icons.show_chart),
+                  label: Text('Ver senal · ${p.codigo}'),
+                ),
+              ),
           if (_cargando)
             const Padding(
               padding: EdgeInsets.all(24),
