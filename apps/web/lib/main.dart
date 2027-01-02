@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'aviso_sesion.dart';
 import 'router.dart';
 import 'sesion.dart';
 
@@ -24,6 +25,8 @@ class AppWeb extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp.router(
     title: 'Wearable FBTCS',
     routerConfig: router,
+    builder: (context, child) =>
+        AvisoSesion(sesion: sesion, child: child ?? const SizedBox.shrink()),
     theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
   );
 }

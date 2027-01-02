@@ -16,6 +16,7 @@ class _PantallaLoginState extends State<PantallaLogin> {
   bool _cargando = false;
 
   Future<void> _entrar() async {
+    if (_cargando || sesion.tieneSesion) return;
     setState(() {
       _cargando = true;
       _error = null;
@@ -36,45 +37,69 @@ class _PantallaLoginState extends State<PantallaLogin> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 360),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Wearable FBTCS',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 24),
-              TextField(
-                controller: _correo,
-                decoration: const InputDecoration(labelText: 'Correo'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _clave,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'Contraseña'),
-                onSubmitted: (_) => _entrar(),
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: sesion,
+    builder: (context, _) => Scaffold(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  'Wearable FBTCS',
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
+                const SizedBox(height: 24),
+                if (sesion.tieneSesion && !_cargando) ...[
+                  const Text(
+                    'Tu sesión está guardada. Reintenta cargar el perfil '
+                    'o cierra sesión para cambiar de cuenta.',
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    onPressed: sesion.operacionEnCurso
+                        ? null
+                        : () async {
+                            setState(() => _error = null);
+                            await sesion.cerrarSesion();
+                          },
+                    child: const Text('Cerrar sesión'),
+                  ),
+                ] else ...[
+                  TextField(
+                    controller: _correo,
+                    decoration: const InputDecoration(labelText: 'Correo'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _clave,
+                    obscureText: true,
+                    decoration: const InputDecoration(labelText: 'Contraseña'),
+                    onSubmitted: (_) => _entrar(),
+                  ),
+                  if (_error != null && _error != sesion.aviso) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: _cargando || sesion.operacionEnCurso
+                        ? null
+                        : _entrar,
+                    child: Text(_cargando ? 'Entrando...' : 'Entrar'),
+                  ),
+                ],
               ],
-              const SizedBox(height: 20),
-              FilledButton(
-                onPressed: _cargando ? null : _entrar,
-                child: Text(_cargando ? 'Entrando...' : 'Entrar'),
-              ),
-            ],
+            ),
           ),
         ),
       ),
