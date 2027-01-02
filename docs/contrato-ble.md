@@ -3,6 +3,7 @@
 Wearable FBTCS · Semillero Makita Lab (UNMSM)
 Versión: v0.1 (propuesta, falta cerrarla con firmware) · Responsable: Ariana · Revisa: Elizabeth
 Propuesta del equipo de app (Ariana) para cerrar con firmware · 29/11/2026
+Actualizado el 01/01/2027 con la revisión de Joseph en #31 (cifrado, cola y confirmación de pendientes).
 
 Marcas: ✅ igual que v0 · 🆕 cambio o agregado de v0.1 · 🤝 firmware debe confirmar
 
@@ -25,6 +26,9 @@ cambia algo, se sube la versión (v0.2, …) y se avisa al equipo de app.
 | 8 | 🆕 UUIDs GATT definidos (sección 2). | En v0 decía "generarlo una vez". |
 | 9 | 🆕 Reglas de tiempo explícitas: `boot_id` en NVS, desborde de `t_ms`, `version_proto`. | Que la hora real nunca se invente. |
 | 10 | 🆕 Orden de bytes del UUID del evento: el de la cadena de texto, no little-endian. | Es la fuente más común de errores al decodificar. |
+| 11 | 🆕 Todas las características exigen enlace cifrado con emparejamiento. | Son datos de salud: no basta con proteger CONTROL. |
+| 12 | 🆕 Regla para el desborde de la cola de muestras en vivo. | Que una pérdida se note y nunca frene la detección. |
+| 13 | 🆕 CONFIRMAR_RECIBIDO lleva `cantidad` y se envía solo por tandas completas. | Que la pulsera no borre un dato que la app no guardó. |
 
 ---
 
@@ -42,7 +46,12 @@ cambia algo, se sube la versión (v0.2, …) y se avisa al equipo de app.
   `t0 + 20·k` ms. 🤝 Si firmware cambia la frecuencia, sube la versión del contrato.
 - `version_proto` (en ESTADO): nibble alto = mayor, nibble bajo = menor. **v0.1 = `0x01`**.
   La app rechaza versiones mayores que la suya y muestra "actualiza la app".
-- Seguridad: solo un celular emparejado (bonding) puede escribir en CONTROL ✅ 🤝.
+- Seguridad 🆕 🤝: **todas** las características exigen un enlace cifrado con emparejamiento
+  (LE Secure Connections con bonding). Sin enlace cifrado, la pulsera no envía notificaciones,
+  no responde lecturas y no acepta escrituras en CONTROL.
+  - La pulsera solo acepta emparejarse durante **60 s después de una pulsación larga del botón**.
+    Fuera de esa ventana, solo se conecta con celulares ya emparejados (lista de permitidos).
+  - Firmware define cómo se borra el emparejamiento para cambiar de celular.
 
 ---
 
@@ -62,6 +71,8 @@ Servicio: **`e5770000-3b9c-4384-b157-1474b0b8227c`**
 (La característica que en v0 se llamaba FIN_VENTANA ahora se llama CIERRE porque también
 lleva FIN_PENDIENTES.)
 
+Todas las características requieren enlace cifrado (sección 1). 🆕 🤝
+
 ---
 
 ## 3. MTU 🆕 🤝
@@ -79,7 +90,7 @@ lleva FIN_PENDIENTES.)
   pendientes y la pulsera sigue sonando sola. La app muestra "MTU insuficiente" y
   reconecta.
 - Tamaños de los demás mensajes: RESUMEN 14 B, ESTADO 18 B, FIN_VENTANA 17 B,
-  FIN_PENDIENTES 6 B, comandos ≤ 17 B. Todos caben con MTU 23.
+  FIN_PENDIENTES 6 B, comandos ≤ 17 B (CONFIRMAR_RECIBIDO mide 9 B). Todos caben con MTU 23.
 
 ---
 
@@ -175,7 +186,7 @@ Muestra (14 B): `ax` i16 (0) · `ay` i16 (2) · `az` i16 (4) · `red` u24 (6) ·
 | 0x11 | PEDIR_VENTANA | boot_id u16 · t_desde u32 · t_hasta u32 | CRUDA(origen 1)… + FIN_VENTANA(origen 1). Solo con SD |
 | 0x12 | VIVO | 1 = transmitir · 0 = parar | CRUDA(origen 0). No detiene la captura de crisis |
 | 0x13 | PEDIR_PENDIENTES | — | EVENTO… + RESUMEN… + FIN_PENDIENTES |
-| 0x14 | CONFIRMAR_RECIBIDO | boot_id u16 · t_hasta u32 | Borra los pendientes de ese `boot_id` con `t ≤ t_hasta` |
+| 0x14 | CONFIRMAR_RECIBIDO | boot_id u16 · t_hasta u32 · cantidad u16 🆕 | Borra los pendientes de ese `boot_id` con `t ≤ t_hasta` **solo si** son exactamente `cantidad` (EVENTO + RESUMEN). Si no coincide, no borra nada y suma 1 a `errores` 🆕 |
 | 0x15 | PEDIR_BUFER 🆕 | uuid[16] | CRUDA(origen 2)… + FIN_VENTANA(origen 2). `ok = 0` si ese búfer ya no existe |
 | 0x16 | CONFIRMAR_BUFER 🆕 | uuid[16] | Libera el búfer y vuelve a grabar |
 
@@ -237,7 +248,11 @@ inicio hasta **15 min después** del fin, aunque no haya microSD.
    - luego transmite en vivo CRUDA(origen 0) **hasta `t_fin` + 15 min**. Si la crisis se
      cancela con el botón, transmite hasta 2 min después de la cancelación 🤝.
 3. Mientras envía el búfer, firmware encola las muestras en vivo, unos 10 s de cola
-   (≈ 7 KB), y las manda después. No se pierden ni se mezclan.
+   (≈ 7 KB), y las manda después. No se mezclan.
+   - **Si la cola se llena** 🆕 🤝 (por ejemplo, si el búfer tarda más de 10 s en bajar), firmware
+     descarta los paquetes en vivo **más antiguos** de la cola. `seq` sigue contando, así que el
+     descarte deja un hueco visible, y cada paquete descartado suma 1 a `errores`.
+   - La detección, la alarma y la captura nunca se detienen por la cola.
 4. Si se corta la conexión, firmware deja de transmitir y retoma al reconectar si todavía
    está dentro de la ventana. La app detecta los huecos por `seq`.
 5. El búfer se libera (vuelve a grabar) con CONFIRMAR_BUFER o **60 min después del fin de
@@ -275,8 +290,14 @@ Propuesta para cumplir "sin perder datos":
 - Firmware guarda **todo** EVENTO y RESUMEN en flash (LittleFS o NVS) hasta recibir
   CONFIRMAR_RECIBIDO, **aunque ya lo haya notificado en vivo**. Las notificaciones no tienen
   acuse: si Android cerró la app en ese instante, el dato se perdería.
-- La app confirma cada 10 min y al terminar PEDIR_PENDIENTES. Los duplicados los resuelve
-  la app (único por dispositivo + `boot_id` + `t`, y por `uuid` en eventos).
+- La app confirma **solo tandas completas de PEDIR_PENDIENTES** 🆕: cuando termina una tanda
+  (FIN_PENDIENTES), guarda todo en SQLite y compara lo guardado con `eventos` y `resumenes`.
+  Si coincide, envía un CONFIRMAR_RECIBIDO por cada `boot_id` de la tanda, con `t_hasta` = el
+  `t` del último registro de ese `boot_id` y `cantidad` = cuántos guardó. Si no coincide, no
+  confirma y vuelve a pedir.
+- Las notificaciones en vivo nunca se confirman por sí solas: cada 10 min la app pide los
+  pendientes y confirma esa tanda. Los duplicados los resuelve la app (único por
+  dispositivo + `boot_id` + `t`, y por `uuid` en eventos).
 - Espacio: 14 B × 1440 resúmenes/día ≈ 20 KB/día.
 
 ---
@@ -311,7 +332,10 @@ decisión.
 | 8 | UUIDs GATT | Sección 2 | |
 | 9 | Unidades de `actividad`, rango del ADXL345, R4/R13 | Pendiente desde v0 | |
 | 10 | RESUMEN: `t` = inicio del minuto | Sección 4.2 | |
-| 11 | Emparejamiento (bonding) | Pendiente desde v0 | |
+| 11 | Enlace cifrado en todas las características y emparejamiento solo tras pulsación larga (60 s) | Sección 1 | |
+| 12 | Cola en vivo: descartar lo más antiguo, `seq` continuo y `errores` | Sección 7 | |
+| 13 | CONFIRMAR_RECIBIDO con `cantidad` y borrado solo si coincide | Secciones 5 y 8 | |
+| 14 | Cómo se borra el emparejamiento para cambiar de celular | Pendiente | |
 
 Cuando todas las filas tengan respuesta, este documento pasa a **v0.1 acordado** y la
 app fija `version_proto = 0x01`.
